@@ -1,0 +1,31 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_PORT: z.coerce.number().default(4000),
+  WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  DATABASE_URL: z.string(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  JWT_ACCESS_SECRET: z.string().min(16),
+  JWT_REFRESH_SECRET: z.string().min(16),
+  JWT_ACCESS_TTL: z.string().default('15m'),
+  JWT_REFRESH_TTL: z.string().default('30d'),
+  LIVEKIT_URL: z.string().default('ws://localhost:7880'),
+  LIVEKIT_API_KEY: z.string().default('devkey'),
+  LIVEKIT_API_SECRET: z.string().default('secret'),
+  PAYMENTS_MODE: z.enum(['demo']).default('demo'),
+  MAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
+  SMTP_URL: z.string().optional(),
+  VERIFICATION_PROVIDER: z.enum(['manual']).default('manual'),
+  PLATFORM_COMMISSION_PERCENT: z.coerce.number().int().min(0).max(90).default(30),
+  CREDIT_VALUE_USD_CENTS: z.coerce.number().int().default(5),
+});
+
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Invalid environment variables:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+export const env = parsed.data;

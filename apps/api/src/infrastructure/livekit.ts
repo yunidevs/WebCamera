@@ -1,0 +1,43 @@
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { env } from '../config/env.js';
+
+const roomService = new RoomServiceClient(env.LIVEKIT_URL.replace('ws://', 'http://').replace('wss://', 'https://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+
+export interface LiveKitTokenParams {
+  roomName: string;
+  userId: string;
+  displayName?: string;
+  canPublish?: boolean;
+  canSubscribe?: boolean;
+}
+
+export async function createLiveKitToken(params: LiveKitTokenParams): Promise<string> {
+  const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+    identity: params.userId,
+    name: params.displayName,
+    ttl: '2h',
+  });
+  at.addGrant({
+    room: params.roomName,
+    roomJoin: true,
+    canPublish: params.canPublish ?? true,
+    canSubscribe: params.canSubscribe ?? true,
+  });
+  return at.toJwt();
+}
+
+export async function deleteRoom(roomName: string): Promise<void> {
+  try {
+    await roomService.deleteRoom(roomName);
+  } catch (err) {
+    console.warn(`[livekit] deleteRoom ${roomName} failed:`, err);
+  }
+}
+
+export async function listRooms() {
+  try {
+    return await roomService.listRooms();
+  } catch {
+    return [];
+  }
+}

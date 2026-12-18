@@ -1,0 +1,73 @@
+import express from 'express';
+import http from 'node:http';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import { env } from './config/env.js';
+import { prisma } from './infrastructure/prisma.js';
+import { redis, redisHealth } from './infrastructure/redis.js';
+import { initSocket } from './infrastructure/socket.js';
+import { apiLimiter } from './middleware/rateLimit.js';
+import { errorHandler, notFound } from './middleware/error.js';
+
+import { authRouter } from './modules/auth/routes.js';
+import { profilesRouter } from './modules/profiles/routes.js';
+import { blocksRouter } from './modules/blocks/routes.js';
+import { reportsRouter } from './modules/reports/routes.js';
+import { callsRouter } from './modules/calls/routes.js';
+import { walletRouter } from './modules/wallets/routes.js';
+import { paymentsRouter } from './modules/payments/routes.js';
+import { verificationRouter } from './modules/verification/routes.js';
+import { creatorsRouter } from './modules/creators/routes.js';
+import { privateSessionsRouter } from './modules/privateSessions/routes.js';
+import { notificationsRouter } from './modules/notifications/routes.js';
+import { adminRouter } from './modules/admin/routes.js';
+import { analyticsRouter } from './modules/analytics/routes.js';
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(helmet());
+app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use(apiLimiter);
+
+app.get('/api/health', async (_req, res) => {
+  const [db, cache] = await Promise.all([
+    prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
+    redisHealth(),
+  ]);
+  res.json({ status: db && cache ? 'ok' : 'degraded', db, redis: cache, env: env.NODE_ENV });
+});
+
+const v1 = express.Router();
+v1.use('/auth', authRouter);
+v1.use('/profiles', profilesRouter);
+v1.use('/blocks', blocksRouter);
+v1.use('/reports', reportsRouter);
+v1.use('/calls', callsRouter);
+v1.use('/wallet', walletRouter);
+v1.use('/payments', paymentsRouter);
+v1.use('/verification', verificationRouter);
+v1.use('/creators', creatorsRouter);
+v1.use('/private-sessions', privateSessionsRouter);
+v1.use('/notifications', notificationsRouter);
+v1.use('/admin', adminRouter);
+v1.use('/analytics', analyticsRouter);
+app.use('/api/v1', v1);
+
+app.use(notFound);
+app.use(errorHandler);
+
+const server = http.createServer(app);
+initSocket(server);
+
+server.listen(env.API_PORT, () => {
+  console.log(`[vynk-api] listening on http://localhost:${env.API_PORT}`);
+});
+
+process.on('SIGTERM', async () => {
+  await prisma.$disconnect();
+  redis.disconnect();
+  server.close(() => process.exit(0));
+});

@@ -1,0 +1,80 @@
+import { Router } from 'express';
+import type { Request, Response } from 'express';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from '@vynk/validation';
+import { validateBody } from '../../middleware/validate.js';
+import { authLimiter } from '../../middleware/rateLimit.js';
+import { requireAuth, setAuthCookies, clearAuthCookies, getRefreshCookie, signAccessToken, signRefreshToken } from '../../middleware/auth.js';
+import { prisma } from '../../infrastructure/prisma.js';
+import * as svc from './service.js';
+
+export const authRouter: Router = Router();
+
+authRouter.post('/register', authLimiter, validateBody(registerSchema), async (req: Request, res: Response) => {
+  const user = await svc.register(req.body);
+  const access = signAccessToken(user.id, user.role);
+  const { record } = await svc.createRefreshTokenRecord(user.id, req.headers['user-agent']);
+  const refresh = signRefreshToken(user.id, record.id);
+  setAuthCookies(res, access, refresh);
+  res.status(201).json({ user: svc.publicUser(user) });
+});
+
+authRouter.post('/login', authLimiter, validateBody(loginSchema), async (req: Request, res: Response) => {
+  const user = await svc.login(req.body.email, req.body.password);
+  const access = signAccessToken(user.id, user.role);
+  const { raw, record } = await svc.createRefreshTokenRecord(user.id, req.headers['user-agent']);
+  const refresh = signRefreshToken(user.id, record.id);
+  setAuthCookies(res, access, refresh);
+  res.json({ user: svc.publicUser(user) });
+});
+
+authRouter.post('/logout', async (req: Request, res: Response) => {
+  const raw = getRefreshCookie(req);
+  if (raw) await svc.revokeRefreshToken(raw);
+  clearAuthCookies(res);
+  res.json({ ok: true });
+});
+
+authRouter.post('/refresh', async (req: Request, res: Response) => {
+  const raw = getRefreshCookie(req);
+  if (!raw) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'No refresh token' });
+  const record = await svc.verifyRefreshToken(raw);
+  if (!record) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Invalid refresh token' });
+  await svc.revokeRefreshToken(raw);
+  const access = signAccessToken(record.userId, record.user.role as never);
+  const { raw: newRaw, record: newRecord } = await svc.createRefreshTokenRecord(record.userId, req.headers['user-agent']);
+  const refresh = signRefreshToken(record.userId, newRecord.id);
+  setAuthCookies(res, access, refresh);
+  res.json({ ok: true });
+});
+
+authRouter.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema), async (req: Request, res: Response) => {
+  await svc.requestPasswordReset(req.body.email);
+  res.json({ ok: true }); // always ok — don't reveal account existence
+});
+
+authRouter.post('/reset-password', authLimiter, validateBody(resetPasswordSchema), async (req: Request, res: Response) => {
+  await svc.resetPassword(req.body.token, req.body.password);
+  res.json({ ok: true });
+});
+
+authRouter.post('/verify-email', authLimiter, async (req: Request, res: Response) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  await svc.verifyEmail(token);
+  res.json({ ok: true });
+});
+
+authRouter.get('/me', requireAuth, async (req: Request, res: Response) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.userId },
+    include: {
+      profile: true,
+      preferences: true,
+      verification: true,
+      creatorProfile: true,
+      wallet: { select: { balance: true, pending: true } },
+    },
+  });
+  if (!user) return res.status(404).json({ code: 'NOT_FOUND', message: 'User not found' });
+  const { passwordHash: _ph, ...safe } = user;
+  res.json({ user: safe });
+});

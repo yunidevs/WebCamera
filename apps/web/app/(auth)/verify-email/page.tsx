@@ -1,0 +1,40 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import { Card } from "@/components/ui";
+import { Nav } from "@/components/Nav";
+
+function VerifyInner() {
+  const params = useSearchParams();
+  const [state, setState] = useState<"loading" | "ok" | "fail">("loading");
+
+  useEffect(() => {
+    const token = params.get("token");
+    if (!token) { setState("fail"); return; }
+    api.post("/auth/verify-email", { token }).then(() => setState("ok")).catch(() => setState("fail"));
+  }, [params]);
+
+  return (
+    <Card className="w-full text-center">
+      <h1 className="mb-4 text-2xl font-bold">Email verification</h1>
+      {state === "loading" && <p className="text-text-dim">Verifying…</p>}
+      {state === "ok" && <p className="text-success">Your email is verified.</p>}
+      {state === "fail" && <p className="text-danger">Invalid or expired link.</p>}
+      <Link href="/social" className="mt-4 inline-block text-primary-light hover:underline">Continue to VYNK</Link>
+    </Card>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <div className="min-h-screen">
+      <Nav />
+      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
+        <Suspense><VerifyInner /></Suspense>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,441 @@
+// VYNK data model — spec §10. UUID PKs, UTC timestamps, FKs, indexes.
+// Money is stored as integer minor units (credits are whole units; USD in cents).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Identity & profiles ----------
+
+enum Role {
+  USER
+  CREATOR
+  MODERATOR
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum AvailabilityStatus {
+  ONLINE
+  BUSY
+  OFFLINE
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(USER)
+  status       String   @default("ACTIVE") // ACTIVE | SUSPENDED | DELETED
+  emailVerifiedAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile            Profile?
+  preferences        UserPreferences?
+  verification       UserVerification?
+  creatorProfile     CreatorProfile?
+  wallet             Wallet?
+  sessionParticipants SessionParticipant[]
+  privateRequestsSent    PrivateSessionRequest[] @relation("Requester")
+  privateRequestsReceived PrivateSessionRequest[] @relation("Creator")
+  blocksMade         Block[] @relation("Blocker")
+  blocksReceived     Block[] @relation("Blocked")
+  reportsMade        Report[] @relation("Reporter")
+  reportsReceived    Report[] @relation("Reported")
+  moderationActions  ModerationAction[]
+  notifications      Notification[]
+  refreshTokens      RefreshToken[]
+  auditLogs          AuditLog[]
+  verificationSubmissions VerificationSubmission[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  deviceInfo String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Profile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  username    String   @unique
+  displayName String
+  bio         String?
+  avatarUrl   String?
+  country     String?  @db.VarChar(2) // ISO alpha-2
+  languages   String[] // language codes
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([username])
+  @@index([country])
+}
+
+model UserPreferences {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @db.Uuid
+  matchingLanguages  String[]
+  matchingCountries  String[]
+  socialEnabled      Boolean  @default(true)
+  privateEnabled     Boolean  @default(false)
+  showCountry        Boolean  @default(true)
+  notificationsEnabled Boolean @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------- Verification ----------
+
+model UserVerification {
+  id               String             @id @default(uuid()) @db.Uuid
+  userId           String             @unique @db.Uuid
+  status           VerificationStatus @default(UNVERIFIED)
+  ageVerified      Boolean            @default(false)
+  identityVerified Boolean            @default(false)
+  providerRef      String?            // external verification reference — never store documents
+  verifiedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationSubmission {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  provider     String
+  referenceId  String?  // provider-side reference only
+  status       String   @default("SUBMITTED")
+  result       Json?
+  submittedAt  DateTime @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?  @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model CreatorProfile {
+  id          String             @id @default(uuid()) @db.Uuid
+  userId      String             @unique @db.Uuid
+  displayName String
+  bio         String?
+  rateTier    String             @default("STANDARD") // BASIC | STANDARD | PREMIUM (credits/min)
+  isAvailable Boolean            @default(false)
+  approvedAt  DateTime?
+  approvedById String?           @db.Uuid
+  status      VerificationStatus @default(PENDING)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slots       AvailabilitySlot[]
+
+  @@index([isAvailable, status])
+}
+
+model AvailabilitySlot {
+  id         String   @id @default(uuid()) @db.Uuid
+  creatorId  String   @db.Uuid
+  dayOfWeek  Int      // 0-6
+  startMinute Int     // minutes from midnight
+  endMinute  Int
+  timezone   String   @default("UTC")
+  creator    CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId])
+}
+
+// ---------- Sessions ----------
+
+model Session {
+  id          String        @id @default(uuid()) @db.Uuid
+  type        String        @default("SOCIAL") // SOCIAL | PRIVATE
+  roomName    String        @unique
+  status      SessionStatus @default(PENDING)
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime      @default(now())
+  participants SessionParticipant[]
+  privateSession PrivateSession?
+  reports     Report[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SessionParticipant {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @db.Uuid
+  userId    String   @db.Uuid
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+}
+
+enum SessionStatus {
+  PENDING
+  ACTIVE
+  ENDED
+  CANCELLED
+  DISPUTED
+  REFUNDED
+}
+
+model PrivateSessionRequest {
+  id          String       @id @default(uuid()) @db.Uuid
+  requesterId String       @db.Uuid
+  creatorId   String       @db.Uuid
+  durationMinutes Int
+  message     String?
+  status      RequestStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  respondedAt DateTime?
+  requester   User         @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  creator     User         @relation("Creator", fields: [creatorId], references: [id], onDelete: Cascade)
+  privateSession PrivateSession?
+
+  @@index([creatorId, status])
+  @@index([requesterId])
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model PrivateSession {
+  id            String   @id @default(uuid()) @db.Uuid
+  sessionId     String   @unique @db.Uuid
+  requestId     String?  @unique @db.Uuid
+  requesterId   String   @db.Uuid
+  creatorId     String   @db.Uuid
+  rateCreditsPerMinute Int
+  reservedCredits Int
+  billedCredits  Int      @default(0)
+  status        String   @default("RESERVED") // RESERVED | ACTIVE | SETTLED | CANCELLED | DISPUTED
+  startedAt     DateTime?
+  endedAt       DateTime?
+  settledAt     DateTime?
+  createdAt     DateTime @default(now())
+  session       Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  request       PrivateSessionRequest? @relation(fields: [requestId], references: [id])
+
+  @@index([status])
+  @@index([creatorId])
+}
+
+// ---------- Wallets & ledger ----------
+
+model Wallet {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  balance   Int      @default(0) // credits, integer
+  pending   Int      @default(0) // reserved credits
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+enum TransactionType {
+  PURCHASE
+  CREDIT_RESERVATION
+  SESSION_CHARGE
+  CREATOR_EARNING
+  PLATFORM_COMMISSION
+  REFUND
+  PAYOUT
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+model WalletTransaction {
+  id             String            @id @default(uuid()) @db.Uuid
+  walletId       String            @db.Uuid
+  type           TransactionType
+  status         TransactionStatus @default(COMPLETED)
+  amount         Int               // credits; positive = credit, negative = debit
+  balanceAfter   Int
+  currency       String            @default("CREDITS")
+  reference      String?           // session/payment/order id
+  idempotencyKey String            @unique
+  metadata       Json?
+  createdAt      DateTime          @default(now())
+  wallet         Wallet            @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, createdAt])
+  @@index([type])
+}
+
+model CreditPackage {
+  id            String   @id // e.g. pkg_100
+  credits       Int
+  priceUsdCents Int
+  label         String
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model PaymentOrder {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  packageId   String
+  credits     Int
+  amountUsdCents Int
+  status      String   @default("PENDING") // PENDING | COMPLETED | FAILED | REFUNDED
+  provider    String   @default("demo")
+  providerRef String?
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Payout {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  amount    Int      // credits/USD cents depending on currency
+  currency  String   @default("USD")
+  status    String   @default("PENDING") // PENDING | PROCESSING | COMPLETED | FAILED
+  createdAt DateTime @default(now())
+  processedAt DateTime?
+
+  @@index([userId])
+}
+
+// ---------- Moderation ----------
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model Report {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String       @db.Uuid
+  reportedId   String       @db.Uuid
+  sessionId    String?      @db.Uuid
+  category     String
+  description  String
+  status       ReportStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+  reporter     User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported     User         @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  session      Session?     @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  moderationCase ModerationCase?
+
+  @@index([reportedId])
+  @@index([status])
+}
+
+model Block {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model ModerationCase {
+  id          String   @id @default(uuid()) @db.Uuid
+  reportId    String?  @unique @db.Uuid
+  report      Report?  @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  status      String   @default("OPEN") // OPEN | IN_REVIEW | RESOLVED | DISMISSED
+  priority    String   @default("NORMAL")
+  assignedToId String? @db.Uuid
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+  actions     ModerationAction[]
+}
+
+model ModerationAction {
+  id         String   @id @default(uuid()) @db.Uuid
+  caseId     String   @db.Uuid
+  actorId    String   @db.Uuid
+  action     String   // SUSPEND_USER | WARN_USER | DISMISS | ESCALATE
+  notes      String?
+  createdAt  DateTime @default(now())
+  case       ModerationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+}
+
+// ---------- Notifications & audit ----------
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  type      String
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

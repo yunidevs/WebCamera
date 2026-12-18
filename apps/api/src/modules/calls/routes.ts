@@ -1,0 +1,97 @@
+import { Router } from 'express';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../../middleware/auth.js';
+import { prisma } from '../../infrastructure/prisma.js';
+import { createLiveKitToken, deleteRoom } from '../../infrastructure/livekit.js';
+import { env } from '../../config/env.js';
+import { HttpError } from '../../middleware/error.js';
+
+export const callsRouter: Router = Router();
+
+// Get LiveKit credentials + token for an authorized session
+callsRouter.post('/:sessionId/token', requireAuth, async (req: Request, res: Response) => {
+  const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
+  const participant = await prisma.sessionParticipant.findFirst({
+    where: { sessionId, userId: req.userId },
+    include: { user: { include: { profile: true } } },
+  });
+  if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant of this session');
+
+  const session = await prisma.session.findUnique({ where: { id: sessionId } });
+  if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') {
+    throw new HttpError(409, 'SESSION_NOT_JOINABLE', 'Session is not active');
+  }
+
+  const token = await createLiveKitToken({
+    roomName: session.roomName,
+    userId: req.userId!,
+    displayName: participant.user.profile?.displayName ?? participant.user.profile?.username,
+  });
+
+  res.json({
+    token,
+    url: env.LIVEKIT_URL,
+    roomName: session.roomName,
+    sessionId: session.id,
+    type: session.type,
+  });
+});
+
+// End a session (participant-initiated)
+callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Response) => {
+  const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
+  const participant = await prisma.sessionParticipant.findFirst({
+    where: { sessionId, userId: req.userId },
+  });
+  if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant');
+
+  await prisma.$transaction(async (tx) => {
+    await tx.sessionParticipant.updateMany({
+      where: { sessionId, userId: req.userId, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+    const remaining = await tx.sessionParticipant.count({ where: { sessionId, leftAt: null } });
+    if (remaining === 0) {
+      await tx.session.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
+    }
+  });
+  await deleteRoom((await prisma.session.findUnique({ where: { id: sessionId } }))!.roomName);
+  res.json({ ok: true });
+});
+
+// Session history for current user
+callsRouter.get('/history', requireAuth, async (req: Request, res: Response) => {
+  const participations = await prisma.sessionParticipant.findMany({
+    where: { userId: req.userId },
+    include: {
+      session: {
+        include: {
+          participants: {
+            include: { user: { include: { profile: { select: { username: true, displayName: true, avatarUrl: true } } } } },
+          },
+        },
+      },
+    },
+    orderBy: { joinedAt: 'desc' },
+    take: 50,
+  });
+  res.json({
+    items: participations.map((p) => ({
+      sessionId: p.sessionId,
+      type: p.session.type,
+      status: p.session.status,
+      joinedAt: p.joinedAt,
+      leftAt: p.leftAt,
+      durationSec: p.leftAt && p.session.startedAt ? Math.round((p.leftAt.getTime() - p.session.startedAt.getTime()) / 1000) : null,
+      participants: p.session.participants
+        .filter((sp) => sp.userId !== req.userId)
+        .map((sp) => ({
+          userId: sp.userId,
+          username: sp.user.profile?.username,
+          displayName: sp.user.profile?.displayName,
+          avatarUrl: sp.user.profile?.avatarUrl,
+        })),
+    })),
+  });
+});
