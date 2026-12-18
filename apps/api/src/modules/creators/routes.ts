@@ -175,7 +175,7 @@ creatorsRouter.post('/admin/:userId/approve', requireAuth, requireRole('ADMIN'),
 creatorsRouter.get('/admin/pending', requireAuth, requireRole('ADMIN'), async (_req: Request, res: Response) => {
   const pending = await prisma.creatorProfile.findMany({
     where: { status: 'PENDING' },
-    include: { user: { include: { profile: { select: { username: true, displayName: true } }, verification: { select: { status: true } } } } },
+    include: { user: { select: { id: true, profile: { select: { username: true, displayName: true } }, verification: { select: { status: true } } } } },
   });
   res.json({ items: pending });
 });

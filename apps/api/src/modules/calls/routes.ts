@@ -14,7 +14,7 @@ callsRouter.post('/:sessionId/token', requireAuth, async (req: Request, res: Res
   const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
   const participant = await prisma.sessionParticipant.findFirst({
     where: { sessionId, userId: req.userId },
-    include: { user: { include: { profile: true } } },
+    include: { user: { select: { id: true, profile: { select: { displayName: true, username: true } } } } },
   });
   if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant of this session');
 
@@ -68,7 +68,7 @@ callsRouter.get('/history', requireAuth, async (req: Request, res: Response) => 
       session: {
         include: {
           participants: {
-            include: { user: { include: { profile: { select: { username: true, displayName: true, avatarUrl: true } } } } },
+            include: { user: { select: { id: true, profile: { select: { username: true, displayName: true, avatarUrl: true } } } } },
           },
         },
       },

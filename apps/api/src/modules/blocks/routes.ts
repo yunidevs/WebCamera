@@ -25,7 +25,7 @@ export async function areBlocked(a: string, b: string): Promise<boolean> {
 blocksRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   const blocks = await prisma.block.findMany({
     where: { blockerId: req.userId },
-    include: { blocked: { include: { profile: { select: { username: true, displayName: true, avatarUrl: true } } } } },
+    include: { blocked: { select: { id: true, profile: { select: { username: true, displayName: true, avatarUrl: true } } } } },
     orderBy: { createdAt: 'desc' },
   });
   res.json({

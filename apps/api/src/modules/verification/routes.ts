@@ -50,7 +50,7 @@ verificationRouter.get('/status', requireAuth, async (req: Request, res: Respons
 verificationRouter.get('/admin/submissions', requireAuth, requireRole('ADMIN', 'MODERATOR'), async (req: Request, res: Response) => {
   const submissions = await prisma.verificationSubmission.findMany({
     where: { status: { in: ['SUBMITTED', 'PENDING'] } },
-    include: { user: { include: { profile: { select: { username: true, displayName: true } } } } },
+    include: { user: { select: { id: true, profile: { select: { username: true, displayName: true } } } } },
     orderBy: { submittedAt: 'asc' },
     take: 100,
   });
