@@ -3,7 +3,6 @@
 import { use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard, Button, Card } from "@/components/ui";
-import { Nav } from "@/components/Nav";
 import { GroupCallRoom } from "@/features/GroupCallRoom";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
@@ -44,8 +43,8 @@ export default function RoomPage({ params }: { params: Promise<{ sessionId: stri
   if (error) {
     return (
       <AuthGuard>
-        <div className="flex h-screen flex-col items-center justify-center gap-4 bg-bg">
-          <Card><p className="text-danger">{error}</p></Card>
+        <div className="flex h-[100dvh] flex-col items-center justify-center gap-4 bg-bg p-6">
+          <Card className="w-full max-w-sm"><p className="text-danger">{error}</p></Card>
           <Button onClick={() => router.push("/rooms")}>Back to rooms</Button>
         </div>
       </AuthGuard>
@@ -54,7 +53,7 @@ export default function RoomPage({ params }: { params: Promise<{ sessionId: stri
   if (!room || !joined || !user) {
     return (
       <AuthGuard>
-        <div className="flex h-screen items-center justify-center bg-bg">
+        <div className="flex h-[100dvh] items-center justify-center bg-bg">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       </AuthGuard>
@@ -66,32 +65,29 @@ export default function RoomPage({ params }: { params: Promise<{ sessionId: stri
 
   return (
     <AuthGuard>
-      <div className="flex h-[100dvh] flex-col">
-        <Nav />
-        <div className="flex-1 overflow-hidden">
-          {!isParticipant ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
-              <Card>
-                <p className="font-semibold">{room.name ?? "Private room"}</p>
-                <p className="mt-1 text-sm text-text-dim">{room.participantCount}{room.maxParticipants ? `/${room.maxParticipants}` : ""} participants</p>
-                {room.canJoin === false ? (
-                  <p className="mt-3 text-sm text-danger">This room is full.</p>
-                ) : (
-                  <p className="mt-3 text-sm text-text-dim">Ask the host for the invite code to join.</p>
-                )}
-              </Card>
-              <Button onClick={() => router.push("/rooms")}>Back to rooms</Button>
-            </div>
-          ) : (
-            <GroupCallRoom
-              sessionId={sessionId}
-              roomName={room.inviteCode ?? sessionId}
-              inviteCode={room.inviteCode}
-              isCreator={!!room.isCreator}
-              onEnded={ended}
-            />
-          )}
-        </div>
+      <div className="fixed inset-0 bg-black">
+        {!isParticipant ? (
+          <div className="safe-y flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
+            <Card className="w-full max-w-sm">
+              <p className="font-semibold">{room.name ?? "Private room"}</p>
+              <p className="mt-1 text-sm text-text-dim">{room.participantCount}{room.maxParticipants ? `/${room.maxParticipants}` : ""} participants</p>
+              {room.canJoin === false ? (
+                <p className="mt-3 text-sm text-danger">This room is full.</p>
+              ) : (
+                <p className="mt-3 text-sm text-text-dim">Ask the host for the invite code to join.</p>
+              )}
+            </Card>
+            <Button onClick={() => router.push("/rooms")}>Back to rooms</Button>
+          </div>
+        ) : (
+          <GroupCallRoom
+            sessionId={sessionId}
+            roomName={room.inviteCode ?? sessionId}
+            inviteCode={room.inviteCode}
+            isCreator={!!room.isCreator}
+            onEnded={ended}
+          />
+        )}
       </div>
     </AuthGuard>
   );

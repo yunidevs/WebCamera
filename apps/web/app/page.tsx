@@ -44,7 +44,7 @@ function Header() {
         </nav>
         <Link
           href="/login"
-          className="rounded-full border border-border px-5 py-2 text-sm font-medium text-text transition hover:border-primary-light/60 hover:text-text"
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 py-2 text-sm font-medium text-text transition hover:border-primary-light/60 hover:text-text"
         >
           Sign in
         </Link>
@@ -58,13 +58,13 @@ function Hero() {
     <section className="relative overflow-hidden">
       {/* soft wine glow */}
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[820px] -translate-x-1/2 rounded-full bg-primary/15 blur-[140px]" />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-16 md:grid-cols-[1.05fr_0.95fr] md:pt-24">
+      <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 sm:px-5 md:grid-cols-[1.05fr_0.95fr] md:gap-12 md:pb-20 md:pt-20">
         <div>
           <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-4 py-1.5 text-xs tracking-wide text-text-dim">
             <span className="h-1.5 w-1.5 rounded-full bg-primary-light" />
             Random 1:1 video chat
           </p>
-          <h1 className="font-display text-5xl font-medium leading-[1.05] tracking-tight md:text-6xl">
+          <h1 className="font-display text-[clamp(2.2rem,8.5vw,4.5rem)] font-medium leading-[1.05] tracking-tight md:text-6xl">
             Someone interesting is{" "}
             <em className="not-italic text-primary-light">one call away.</em>
           </h1>
@@ -92,7 +92,7 @@ function Hero() {
         </div>
 
         {/* photo collage */}
-        <div className="relative mx-auto h-[420px] w-full max-w-md md:h-[520px]">
+        <div className="relative mx-auto h-[clamp(300px,58vw,420px)] w-full max-w-md md:h-[clamp(400px,36vw,540px)]">
           <div className="absolute right-0 top-0 h-[72%] w-[68%] overflow-hidden rounded-3xl border border-border/70 shadow-2xl shadow-black/50">
             <Image src={HERO_MAIN} alt="Woman smiling during a video call" fill priority className="object-cover" sizes="(max-width: 768px) 70vw, 30vw" />
           </div>
@@ -110,7 +110,7 @@ function Hero() {
 
 function Gallery() {
   return (
-    <section id="discover" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-16">
+    <section id="discover" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-5 md:py-16">
       <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="font-display text-3xl font-medium md:text-4xl">Discover</h2>
@@ -120,7 +120,7 @@ function Gallery() {
           Meet someone →
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 md:gap-4">
         {GALLERY.map((src, i) => (
           <Link
             key={src}
@@ -151,7 +151,7 @@ function Gallery() {
 function HowItWorks() {
   return (
     <section id="how" className="scroll-mt-20 border-y border-border/50 bg-surface/30">
-      <div className="mx-auto max-w-6xl px-5 py-20">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-5 md:py-20">
         <h2 className="font-display text-3xl font-medium md:text-4xl">How it works</h2>
         <div className="mt-10 grid gap-8 md:grid-cols-3">
           {STEPS.map((s) => (
@@ -169,7 +169,7 @@ function HowItWorks() {
 
 function Benefits() {
   return (
-    <section className="mx-auto max-w-6xl px-5 py-20">
+    <section className="mx-auto max-w-6xl px-4 py-14 sm:px-5 md:py-20">
       <div className="grid gap-10 md:grid-cols-3">
         {BENEFITS.map((b) => (
           <div key={b.title}>
@@ -187,7 +187,7 @@ function CtaBand() {
   return (
     <section className="relative overflow-hidden border-t border-border/50">
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-primary/10 to-transparent" />
-      <div className="relative mx-auto max-w-3xl px-5 py-24 text-center">
+      <div className="relative mx-auto max-w-3xl px-4 py-16 text-center sm:px-5 md:py-24">
         <h2 className="font-display text-4xl font-medium md:text-5xl">
           Your next conversation could <em className="not-italic text-primary-light">surprise you.</em>
         </h2>
@@ -228,7 +228,7 @@ function Footer() {
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Header />
       <main>
         <Hero />

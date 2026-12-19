@@ -57,9 +57,9 @@ export default function RoomsPage() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen">
+      <div className="min-h-[100dvh]">
         <Nav />
-        <main className="mx-auto max-w-4xl px-4 py-8">
+        <main className="safe-y mx-auto max-w-4xl px-4 py-6 sm:py-8">
           <h1 className="font-display text-3xl font-semibold">Group rooms</h1>
           <p className="mt-1 text-sm text-text-dim">Video calls with up to 8 people.</p>
 
@@ -97,7 +97,7 @@ export default function RoomsPage() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {rooms.map((r) => (
-                <Card key={r.id} className="flex items-center justify-between !p-4">
+                <Card key={r.id} className="flex items-center justify-between gap-2 !p-4">
                   <div className="flex items-center gap-3">
                     <div className="flex -space-x-2">
                       {r.participants.slice(0, 4).map((p) => (
@@ -111,7 +111,7 @@ export default function RoomsPage() {
                   </div>
                   <div className="flex gap-2">
                     <Button variant="ghost" onClick={() => copyInvite(r)} title="Copy invite"><Copy size={14} /></Button>
-                    <Button onClick={() => router.push(`/rooms/${r.id}`)} disabled={r.participantCount >= r.maxParticipants} className="!px-3 !py-1.5 text-xs">
+                    <Button onClick={() => router.push(`/rooms/${r.id}`)} disabled={r.participantCount >= r.maxParticipants} className="!min-h-11 shrink-0 !px-4 text-xs">
                       {r.participantCount >= r.maxParticipants ? "Full" : "Join"}
                     </Button>
                   </div>

@@ -113,13 +113,13 @@ function SettingsInner() {
   const shownAvatar = avatarPreview ?? avatarSrc(avatarPick ?? avatarUrl);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Nav />
-      <main className="mx-auto max-w-2xl px-4 py-8">
+      <main className="safe-y mx-auto max-w-2xl px-4 py-6 sm:py-8">
         <h1 className="mb-6 font-display text-3xl font-semibold">Settings</h1>
         <div className="mb-5 flex gap-2">
           {tabs.map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm capitalize transition ${tab === t ? "bg-primary text-white" : "border border-border text-text-dim hover:text-text"}`}>{t}</button>
+            <button key={t} onClick={() => setTab(t)} className={`inline-flex min-h-11 items-center rounded-full px-5 text-sm capitalize transition ${tab === t ? "bg-primary text-white" : "border border-border text-text-dim hover:text-text"}`}>{t}</button>
           ))}
         </div>
         {msg && <p className="mb-4 text-sm text-success">{msg}</p>}
@@ -171,14 +171,14 @@ function SettingsInner() {
 
             <Field label="Display name"><Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
             <Field label="Username"><Input value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
-            <Field label="Bio"><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-2.5" /></Field>
+            <Field label="Bio"><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-3 text-base" /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Country"><Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
               <Field label="Languages"><Input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="I am">
-                <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-2.5">
+                <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-3 text-base">
                   <option value="MALE">Man</option>
                   <option value="FEMALE">Woman</option>
                 </select>

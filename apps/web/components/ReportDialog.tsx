@@ -43,8 +43,8 @@ export function ReportDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="safe-y safe-x max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-surface p-5 sm:rounded-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         {done ? (
           <>
             <h2 className="text-xl font-bold">Report submitted</h2>

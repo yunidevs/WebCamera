@@ -30,12 +30,12 @@ interface TileProps {
 
 function Tile({ name, avatarUrl, isLocal, micOn = true, camOn = true, speaking, isCreator, videoRef, audioRef, onKick }: TileProps) {
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-surface ring-1 transition ${speaking ? "ring-2 ring-primary-light" : "ring-white/10"}`}>
+    <div className={`relative h-full w-full overflow-hidden rounded-2xl bg-surface ring-1 transition ${speaking ? "ring-2 ring-primary-light" : "ring-white/10"}`}>
       {camOn ? (
-        <video ref={videoRef} autoPlay playsInline muted={isLocal} className="aspect-video w-full object-cover" />
+        <video ref={videoRef} autoPlay playsInline muted={isLocal} className="h-full w-full object-cover" />
       ) : (
-        <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-primary/30 to-accent/20">
-          <Avatar src={avatarUrl} name={name} className="h-16 w-16 rounded-full" />
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/30 to-accent/20">
+          <Avatar src={avatarUrl} name={name} className="h-16 w-16 rounded-full sm:h-20 sm:w-20" />
         </div>
       )}
       {!isLocal && <audio ref={audioRef} autoPlay />}
@@ -183,113 +183,144 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   }, [sessionId, syncParticipants]);
 
   const total = remotes.length + 1;
-  const gridCols = total <= 2 ? "grid-cols-1 sm:grid-cols-2" : total <= 4 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3";
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
+
+  const localTile = (
+    <Tile
+      name="You"
+      isLocal
+      micOn={local.micOn}
+      camOn={local.camOn}
+      videoRef={(el) => {
+        localVideoEl.current = el;
+        const track = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+        if (el && track) track.attach(el);
+      }}
+    />
+  );
+
+  const remoteTile = (r: RemoteInfo, extraCls = "") => (
+    <div key={r.sid} className={`relative h-full min-h-0 ${extraCls}`}>
+      <Tile
+        name={r.name}
+        avatarUrl={r.avatarUrl}
+        micOn={r.micOn}
+        camOn={r.camOn}
+        speaking={r.speaking}
+        videoRef={(el) => {
+          if (!el) { videoEls.current.delete(r.sid); return; }
+          videoEls.current.set(r.sid, el);
+          const p = roomRef.current?.remoteParticipants.get(r.userId);
+          p?.trackPublications.forEach((pub) => {
+            if (pub.kind === Track.Kind.Video && pub.track) pub.track.attach(el);
+          });
+        }}
+        audioRef={(el) => {
+          if (!el) { audioEls.current.delete(r.sid); return; }
+          audioEls.current.set(r.sid, el);
+          const p = roomRef.current?.remoteParticipants.get(r.userId);
+          p?.trackPublications.forEach((pub) => {
+            if (pub.kind === Track.Kind.Audio && pub.track) pub.track.attach(el);
+          });
+        }}
+        onKick={isCreator ? () => void kick(r.userId) : undefined}
+      />
+    </div>
+  );
+
+  // Adaptive layout: 1 = solo, 2 = remote main + local PiP,
+  // 3-4 = 2x2 (3 gets a featured top tile; single row when the screen is short,
+  // e.g. phone landscape), 5-6 = 2x3/3x2, 7-8 = 2x4/4x2.
+  const solo = total === 1;
+  const duo = total === 2;
+  const short = "[@media(max-height:540px)]";
+  const gridCls =
+    total === 3
+      ? `grid-cols-2 grid-rows-2 ${short}:grid-cols-3 ${short}:grid-rows-1`
+      : total === 4
+        ? `grid-cols-2 grid-rows-2 ${short}:grid-cols-4 ${short}:grid-rows-1`
+        : total <= 6
+          ? "portrait:grid-cols-2 portrait:grid-rows-3 landscape:grid-cols-3 landscape:grid-rows-2"
+          : "portrait:grid-cols-2 portrait:grid-rows-4 landscape:grid-cols-4 landscape:grid-rows-2";
 
   if (state === "ended" || state === "error") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
         <p className="text-xl font-semibold">{state === "ended" ? "Room ended" : "Connection error"}</p>
-        <button onClick={onEnded} className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white">Back to rooms</button>
+        <button onClick={onEnded} className="min-h-11 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white">Back to rooms</button>
       </div>
     );
   }
 
   return (
-    <div className="relative flex h-full flex-col bg-black">
-      {/* top bar */}
-      <div className="flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-lg bg-black/50 px-3 py-1.5 text-sm text-white"><Users size={14} /> {total}/8</span>
-          {state === "connected" && <span className="rounded-lg bg-black/50 px-3 py-1.5 font-mono text-sm text-white">{mm}:{ss}</span>}
-          {state === "reconnecting" && <span className="rounded-lg bg-amber-500/30 px-3 py-1.5 text-xs text-amber-300">Reconnecting…</span>}
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={copyInvite} className="flex items-center gap-1.5 rounded-lg bg-black/50 px-3 py-1.5 text-xs text-white hover:bg-black/70">
-            <Copy size={13} /> {copied ? "Copied!" : "Invite"}
-          </button>
-          <button onClick={() => setShowParticipants((v) => !v)} className="rounded-lg bg-black/50 px-3 py-1.5 text-xs text-white hover:bg-black/70">Participants</button>
-        </div>
-      </div>
-
-      {/* grid */}
-      <div className={`grid flex-1 gap-2 overflow-y-auto p-2 ${gridCols}`}>
-        {/* local tile */}
-        <div className="relative">
-          <Tile
-            name="You"
-            isLocal
-            micOn={local.micOn}
-            camOn={local.camOn}
-            videoRef={(el) => {
-              localVideoEl.current = el;
-              const track = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-              if (el && track) track.attach(el);
-            }}
-          />
-        </div>
-        {remotes.map((r) => (
-          <div key={r.sid} className="relative">
-            <Tile
-              name={r.name}
-              avatarUrl={r.avatarUrl}
-              micOn={r.micOn}
-              camOn={r.camOn}
-              speaking={r.speaking}
-              isCreator={r.name === "You" ? isCreator : undefined}
-              videoRef={(el) => {
-                if (!el) { videoEls.current.delete(r.sid); return; }
-                videoEls.current.set(r.sid, el);
-                const p = roomRef.current?.remoteParticipants.get(r.userId);
-                p?.trackPublications.forEach((pub) => {
-                  if (pub.kind === Track.Kind.Video && pub.track) pub.track.attach(el);
-                });
-              }}
-              audioRef={(el) => {
-                if (!el) { audioEls.current.delete(r.sid); return; }
-                audioEls.current.set(r.sid, el);
-                const p = roomRef.current?.remoteParticipants.get(r.userId);
-                p?.trackPublications.forEach((pub) => {
-                  if (pub.kind === Track.Kind.Audio && pub.track) pub.track.attach(el);
-                });
-              }}
-              onKick={isCreator ? () => void kick(r.userId) : undefined}
-            />
+    <div className="relative h-full w-full overflow-hidden bg-black">
+      {/* video area */}
+      {solo ? (
+        <div className="absolute inset-0">{localTile}</div>
+      ) : duo ? (
+        <>
+          <div className="absolute inset-0">{remotes[0] && remoteTile(remotes[0])}</div>
+          <div className="absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-3 z-10 aspect-video w-[clamp(104px,32vw,190px)] overflow-hidden rounded-2xl border border-white/25 shadow-2xl md:right-5 md:bottom-32 md:w-56">
+            {localTile}
           </div>
-        ))}
+        </>
+      ) : (
+        <div className={`absolute inset-0 grid gap-2 p-2 pt-[calc(4.5rem+env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] ${gridCls}`}>
+          {remotes.map((r, i) => remoteTile(r, total === 3 && i === 0 ? `col-span-2 ${short}:col-span-1` : ""))}
+          <div className="relative h-full min-h-0">{localTile}</div>
+        </div>
+      )}
+
+      {/* top bar — overlaid */}
+      <div className="scrim-top safe-top safe-x pointer-events-none absolute inset-x-0 top-0 z-20 px-4 pb-5 pt-3">
+        <div className="pointer-events-auto flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-xl bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur"><Users size={14} /> {total}/8</span>
+            {state === "connected" && <span className="rounded-xl bg-black/50 px-3 py-1.5 font-mono text-sm text-white backdrop-blur">{mm}:{ss}</span>}
+            {state === "reconnecting" && <span className="rounded-xl bg-amber-500/30 px-3 py-1.5 text-xs text-amber-300 backdrop-blur">Reconnecting…</span>}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button onClick={copyInvite} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-black/50 px-3 py-2 text-xs text-white backdrop-blur transition hover:bg-black/70">
+              <Copy size={13} /> {copied ? "Copied!" : "Invite"}
+            </button>
+            <button onClick={() => setShowParticipants((v) => !v)} className="min-h-10 rounded-xl bg-black/50 px-3 py-2 text-xs text-white backdrop-blur transition hover:bg-black/70">Participants</button>
+          </div>
+        </div>
       </div>
 
-      {/* participants panel */}
+      {/* participants panel — bottom sheet on mobile, side panel on desktop */}
       {showParticipants && (
-        <div className="absolute right-4 top-16 z-20 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl">
+        <div className="safe-x safe-bottom absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-2xl sm:inset-x-auto sm:right-4 sm:top-20 sm:bottom-auto sm:w-72 sm:max-h-[70dvh]">
           <p className="mb-2 text-xs font-semibold uppercase text-text-dim">Participants ({total})</p>
-          <p className="flex items-center gap-2 py-1 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" /> You {isCreator && <Crown size={11} className="text-amber-400" />}</p>
+          <p className="flex items-center gap-2 py-1.5 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" /> You {isCreator && <Crown size={11} className="text-amber-400" />}</p>
           {remotes.map((r) => (
-            <p key={r.sid} className="flex items-center justify-between py-1 text-sm">
-              <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /> {r.name}</span>
-              {isCreator && <button onClick={() => void kick(r.userId)} className="text-xs text-danger hover:underline">Kick</button>}
+            <p key={r.sid} className="flex items-center justify-between py-1.5 text-sm">
+              <span className="flex min-w-0 items-center gap-2 truncate"><span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" /> {r.name}</span>
+              {isCreator && <button onClick={() => void kick(r.userId)} className="shrink-0 text-xs text-danger hover:underline">Kick</button>}
             </p>
           ))}
         </div>
       )}
 
-      {/* controls */}
-      <div className="flex items-center justify-center gap-3 border-t border-white/10 bg-black/70 px-4 py-4 backdrop-blur">
-        <button onClick={() => void toggle("mic")} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.micOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`} title={local.micOn ? "Mute" : "Unmute"}>
-          {local.micOn ? <Mic size={18} /> : <MicOff size={18} />}
-        </button>
-        <button onClick={() => void toggle("cam")} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.camOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`} title={local.camOn ? "Camera off" : "Camera on"}>
-          {local.camOn ? <Video size={18} /> : <VideoOff size={18} />}
-        </button>
-        {isCreator && (
-          <button onClick={() => void leave(true)} className="flex h-12 items-center gap-2 rounded-full border border-red-500/50 bg-red-500/20 px-4 text-sm text-red-300 hover:bg-red-500/30" title="End room for everyone">
-            End room
+      {/* controls — overlaid */}
+      <div className="scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-10">
+        <div className="pointer-events-auto flex items-center justify-center gap-2.5 sm:gap-4">
+          <button onClick={() => void toggle("mic")} aria-label={local.micOn ? "Mute" : "Unmute"} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.micOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`}>
+            {local.micOn ? <Mic size={18} /> : <MicOff size={18} />}
           </button>
-        )}
-        <button onClick={() => void leave(false)} className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500 text-white transition hover:bg-red-600 active:scale-95" title="Leave">
-          <PhoneOff size={18} />
-        </button>
+          <button onClick={() => void toggle("cam")} aria-label={local.camOn ? "Camera off" : "Camera on"} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.camOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`}>
+            {local.camOn ? <Video size={18} /> : <VideoOff size={18} />}
+          </button>
+          {isCreator && (
+            <button onClick={() => void leave(true)} className="flex h-12 items-center gap-2 rounded-full border border-red-500/50 bg-red-500/20 px-4 text-sm text-red-300 transition hover:bg-red-500/30" title="End room for everyone">
+              End room
+            </button>
+          )}
+          <button onClick={() => void leave(false)} aria-label="Leave" className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-600 active:scale-95">
+            <PhoneOff size={18} />
+          </button>
+        </div>
       </div>
     </div>
   );

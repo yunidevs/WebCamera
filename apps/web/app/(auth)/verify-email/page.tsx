@@ -18,7 +18,7 @@ function VerifyInner() {
   }, [params]);
 
   return (
-    <Card className="w-full text-center">
+    <Card className="max-h-[90dvh] w-full overflow-y-auto text-center">
       <h1 className="mb-4 text-2xl font-bold">Email verification</h1>
       {state === "loading" && <p className="text-text-dim">Verifying…</p>}
       {state === "ok" && <p className="text-success">Your email is verified.</p>}
@@ -30,9 +30,9 @@ function VerifyInner() {
 
 export default function VerifyEmailPage() {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Nav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
+      <main className="safe-y mx-auto flex max-w-md flex-col items-center px-4 py-10 sm:py-16">
         <Suspense><VerifyInner /></Suspense>
       </main>
     </div>

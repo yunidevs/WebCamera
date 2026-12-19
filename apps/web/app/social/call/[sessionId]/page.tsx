@@ -3,7 +3,6 @@
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/ui";
-import { Nav } from "@/components/Nav";
 import { CallRoom } from "@/features/CallRoom";
 import { ChatBox } from "@/features/ChatBox";
 import { ReportDialog } from "@/components/ReportDialog";
@@ -63,7 +62,7 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
   if (leaving) {
     return (
       <AuthGuard>
-        <div className="flex h-screen items-center justify-center bg-bg">
+        <div className="flex h-[100dvh] items-center justify-center bg-bg">
           <p className="text-text-dim">La llamada ha terminado.</p>
         </div>
       </AuthGuard>
@@ -72,34 +71,29 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
 
   return (
     <AuthGuard>
-      <div className="flex h-[100dvh] flex-col">
-        <Nav />
-        <div className="flex flex-1 overflow-hidden">
-          <div className="relative flex-1">
-            <CallRoom
-              sessionId={sessionId}
-              tokenEndpoint={`/calls/${sessionId}/token`}
-              partnerName={partner.name ?? undefined}
-              showNext
-              onNext={() => void handleNext()}
-              onEnded={() => void endSession(false)}
-              onReport={() => setReportOpen(true)}
-            />
-            {/* Chat toggle floating */}
-            <button
-              onClick={() => setShowChat((v) => !v)}
-              className="absolute right-4 top-20 z-10 rounded-full bg-black/50 p-3 text-white hover:bg-black/70 md:top-4"
-              title="Chat"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-            </button>
+      <div className="fixed inset-0 bg-black">
+        <CallRoom
+          sessionId={sessionId}
+          tokenEndpoint={`/calls/${sessionId}/token`}
+          partnerName={partner.name ?? undefined}
+          showNext
+          onNext={() => void handleNext()}
+          onEnded={() => void endSession(false)}
+          onReport={() => setReportOpen(true)}
+        />
+        {/* Chat toggle floating */}
+        <button
+          onClick={() => setShowChat((v) => !v)}
+          aria-label="Chat"
+          className="absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/70"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+        </button>
+        {showChat && (
+          <div className="safe-y absolute inset-0 z-30 bg-bg/95 backdrop-blur-sm sm:inset-y-0 sm:left-auto sm:right-0 sm:w-96 sm:max-w-full sm:border-l sm:border-border sm:bg-surface">
+            <ChatBox sessionId={sessionId} />
           </div>
-          {showChat && (
-            <div className="w-full border-l border-border bg-surface md:w-80">
-              <ChatBox sessionId={sessionId} />
-            </div>
-          )}
-        </div>
+        )}
         <ReportDialog
           open={reportOpen}
           onClose={() => setReportOpen(false)}

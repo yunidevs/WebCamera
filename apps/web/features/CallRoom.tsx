@@ -99,7 +99,6 @@ export function CallRoom({
   onNext,
   onEnded,
   onReport,
-  children,
 }: Props) {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -114,6 +113,7 @@ export function CallRoom({
   const [errorMsg, setErrorMsg] = useState("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [showDevices, setShowDevices] = useState(false);
+  const [swapped, setSwapped] = useState(false);
   const endedRef = useRef(false);
 
   const cleanup = useCallback(async () => {
@@ -289,111 +289,168 @@ export function CallRoom({
   }
 
   // ---------- in-call UI ----------
+  // Two <video> elements keep their attached tracks; swapping only swaps which
+  // container is fullscreen vs PiP (same technique as WhatsApp).
+  const fullscreenCls = "absolute inset-0";
+  const pipBaseCls =
+    "absolute z-10 overflow-hidden rounded-2xl border border-white/25 shadow-2xl transition-all duration-300";
+  const pipPos =
+    "right-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] w-[clamp(104px,32vw,190px)] aspect-video md:right-5 md:bottom-32 md:w-56";
+  const remoteCls = swapped ? `${pipBaseCls} ${pipPos}` : fullscreenCls;
+  const localCls = swapped ? fullscreenCls : `${pipBaseCls} ${pipPos}`;
+
   return (
-    <div className="relative flex h-full flex-col bg-black">
-      {/* Remote video — full bleed */}
-      <div className="relative flex-1 overflow-hidden">
+    <div className="relative h-full w-full overflow-hidden bg-black">
+      {/* Remote video — fullscreen unless swapped into the PiP slot */}
+      <div className={remoteCls}>
         <video
           ref={remoteVideoRef}
           autoPlay
           playsInline
-          className="absolute inset-0 h-full w-full object-cover"
+          className="h-full w-full object-cover"
         />
-        {/* Hidden element that plays remote audio */}
-        <audio ref={remoteAudioRef} autoPlay />
-        {!camOn && null}
+      </div>
+      {/* Hidden element that plays remote audio */}
+      <audio ref={remoteAudioRef} autoPlay />
 
-        {/* Partner-left / connecting overlays */}
-        {state === "connecting" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/90">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-            <p className="text-text-dim">Conectando{partnerName ? ` con ${partnerName}` : ""}…</p>
+      {/* Local video — PiP unless swapped to fullscreen (mirrored like WhatsApp) */}
+      <div
+        className={`${localCls} ${swapped ? "" : "cursor-pointer"}`}
+        onDoubleClick={() => setSwapped((v) => !v)}
+        role={swapped ? undefined : "button"}
+        aria-label="Swap cameras"
+      >
+        <video
+          ref={localVideoRef}
+          autoPlay
+          playsInline
+          muted
+          className={`h-full w-full object-cover ${swapped ? "-scale-x-100" : ""}`}
+        />
+        {!camOn && (
+          <div className="absolute inset-0 flex items-center justify-center bg-surface-2 text-3xl font-bold text-text-dim">
+            {(partnerName ?? "Y")[0]?.toUpperCase()}
           </div>
         )}
-        {state === "reconnecting" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/80">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-accent border-t-transparent" />
-            <p className="text-text-dim">Reconectando…</p>
-          </div>
+        {/* swap button on the PiP */}
+        {!swapped && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setSwapped(true); }}
+            onDoubleClick={(e) => e.stopPropagation()}
+            aria-label="Show my camera fullscreen"
+            className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" /></svg>
+          </button>
         )}
-        {state === "connected" && !remoteUp && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/80">
-            <div className="h-10 w-10 animate-ping rounded-full bg-primary/30" />
-            <p className="text-text-dim">Esperando a {partnerName ?? "tu pareja"}…</p>
-          </div>
-        )}
+      </div>
 
-        {/* Top bar */}
-        <div className="absolute left-0 right-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent p-4">
-          <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-black/50 px-3 py-1.5 text-sm font-medium text-white">
+      {/* Status overlays (partner connecting / waiting / reconnecting) */}
+      <>
+          {state === "connecting" && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/90">
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+              <p className="text-text-dim">Conectando{partnerName ? ` con ${partnerName}` : ""}…</p>
+            </div>
+          )}
+          {state === "reconnecting" && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/80">
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-accent border-t-transparent" />
+              <p className="text-text-dim">Reconectando…</p>
+            </div>
+          )}
+          {state === "connected" && !remoteUp && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/80">
+              <div className="h-10 w-10 animate-ping rounded-full bg-primary/30" />
+              <p className="text-text-dim">Esperando a {partnerName ?? "tu pareja"}…</p>
+            </div>
+          )}
+      </>
+
+      {/* Top bar — overlaid on the main video */}
+      <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-10">
+        <div className="scrim-top safe-x flex items-center justify-between px-4 pb-6 pt-3">
+          <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+            <span className="truncate rounded-xl bg-black/50 px-3 py-1.5 text-sm font-medium text-white backdrop-blur">
               {partnerName ?? "Partner"}
             </span>
             {state === "connected" && (
-              <span className="rounded-lg bg-black/50 px-3 py-1.5 font-mono text-sm text-white">
+              <span className="rounded-xl bg-black/50 px-3 py-1.5 font-mono text-sm text-white backdrop-blur">
                 {mm}:{ss}
               </span>
             )}
-          </div>
-          {onReport && (
-            <button
-              onClick={onReport}
-              className="rounded-lg bg-black/50 px-3 py-1.5 text-sm text-red-300 hover:bg-black/70"
-            >
-              Reportar
-            </button>
-          )}
-        </div>
-
-        {/* Local PiP */}
-        <div className="absolute bottom-24 right-4 w-32 overflow-hidden rounded-xl border border-white/20 shadow-lg md:bottom-28 md:w-44">
-          <div className="relative aspect-video bg-surface-2">
-            <video ref={localVideoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
+            {!micOn && (
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-red-300 backdrop-blur" title="Micrófono silenciado">
+                <MicIcon off />
+              </span>
+            )}
             {!camOn && (
-              <div className="absolute inset-0 flex items-center justify-center bg-surface-2 text-2xl font-bold text-text-dim">
-                {(partnerName ?? "Y")[0]?.toUpperCase()}
-              </div>
+              <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-black/50 text-red-300 backdrop-blur sm:flex" title="Cámara apagada">
+                <CamIcon off />
+              </span>
+            )}
+          </div>
+          <div className="pointer-events-auto flex items-center gap-2">
+            {swapped && (
+              <button
+                onClick={() => setSwapped(false)}
+                className="flex h-10 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white backdrop-blur transition hover:bg-black/70"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" /></svg>
+                Swap
+              </button>
+            )}
+            {onReport && (
+              <button
+                onClick={onReport}
+                className="rounded-xl bg-black/50 px-3 py-2 text-sm text-red-300 backdrop-blur transition hover:bg-black/70"
+              >
+                Reportar
+              </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Children (chat panel) */}
-      {children}
-
-      {/* Control bar */}
-      <div className="flex items-center justify-center gap-3 border-t border-white/10 bg-black/60 px-4 py-4 backdrop-blur">
-        <IconBtn onClick={() => void toggleMic()} active={micOn} label={micOn ? "Silenciar micrófono" : "Activar micrófono"}>
-          <MicIcon off={!micOn} />
-        </IconBtn>
-        <IconBtn onClick={() => void toggleCam()} active={camOn} label={camOn ? "Apagar cámara" : "Encender cámara"}>
-          <CamIcon off={!camOn} />
-        </IconBtn>
-        {showNext && (
-          <IconBtn onClick={() => onNext?.()} label="Siguiente persona" danger>
-            <NextIcon />
+      {/* Control bar — overlaid on the main video */}
+      <div className="scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-4 pt-10">
+        <div className="pointer-events-auto flex items-center justify-center gap-2.5 sm:gap-4">
+          <IconBtn onClick={() => void toggleMic()} active={micOn} label={micOn ? "Silenciar micrófono" : "Activar micrófono"}>
+            <MicIcon off={!micOn} />
           </IconBtn>
-        )}
-        <IconBtn onClick={() => setShowDevices((v) => !v)} label="Dispositivos" active={showDevices}>
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
-        </IconBtn>
-        <IconBtn onClick={() => onEnded?.()} danger label="Finalizar llamada">
-          <StopIcon />
-        </IconBtn>
+          <IconBtn onClick={() => void toggleCam()} active={camOn} label={camOn ? "Apagar cámara" : "Encender cámara"}>
+            <CamIcon off={!camOn} />
+          </IconBtn>
+          {showNext && (
+            <IconBtn onClick={() => onNext?.()} label="Siguiente persona">
+              <NextIcon />
+            </IconBtn>
+          )}
+          <IconBtn onClick={() => setShowDevices((v) => !v)} label="Dispositivos" active={showDevices}>
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+          </IconBtn>
+          <button
+            onClick={() => onEnded?.()}
+            aria-label="Finalizar llamada"
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-600 active:scale-95"
+          >
+            <StopIcon />
+          </button>
+        </div>
       </div>
 
-      {/* Device picker */}
+      {/* Device picker — bottom sheet */}
       {showDevices && (
-        <div className="absolute bottom-24 left-1/2 z-20 w-72 -translate-x-1/2 rounded-xl border border-border bg-surface p-4 shadow-xl">
+        <div className="safe-bottom safe-x absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[55dvh] overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:left-1/2 sm:right-auto sm:w-80 sm:-translate-x-1/2">
           <p className="mb-2 text-xs font-semibold uppercase text-text-dim">Cámara</p>
           {devices.filter((d) => d.kind === "videoinput").map((d) => (
-            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "videoinput")} className="block w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2">
+            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "videoinput")} className="block w-full truncate rounded-lg px-3 py-2.5 text-left text-sm hover:bg-surface-2">
               {d.label || `Camera ${d.deviceId.slice(0, 6)}`}
             </button>
           ))}
           <p className="mb-2 mt-3 text-xs font-semibold uppercase text-text-dim">Micrófono</p>
           {devices.filter((d) => d.kind === "audioinput").map((d) => (
-            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "audioinput")} className="block w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2">
+            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "audioinput")} className="block w-full truncate rounded-lg px-3 py-2.5 text-left text-sm hover:bg-surface-2">
               {d.label || `Mic ${d.deviceId.slice(0, 6)}`}
             </button>
           ))}

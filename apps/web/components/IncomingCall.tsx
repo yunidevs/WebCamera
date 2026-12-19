@@ -54,8 +54,8 @@ export function IncomingCall() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 text-center">
+    <div className="safe-y fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/20 text-2xl font-bold text-primary-light">
           {call.caller.displayName?.[0]?.toUpperCase() ?? call.caller.username?.[0]?.toUpperCase() ?? "?"}
         </div>

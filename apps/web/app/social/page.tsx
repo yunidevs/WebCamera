@@ -57,20 +57,20 @@ function DiscoveryCard({ p, onCall }: { p: DiscoveryProfile; onCall: (p: Discove
         <PresenceDot online={p.online} inCall={p.inCall} />
       </div>
       {/* bottom gradient + info */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-16">
-        <h3 className="font-display text-xl font-semibold text-white">
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 pb-3.5 pt-14 sm:p-4 sm:pt-16">
+        <h3 className="truncate font-display text-lg font-semibold text-white sm:text-xl">
           {p.displayName}
-          {p.age ? <span className="ml-1.5 font-body text-base font-normal text-white/70">{p.age}</span> : null}
+          {p.age ? <span className="ml-1.5 font-body text-sm font-normal text-white/70 sm:text-base">{p.age}</span> : null}
         </h3>
-        {p.bio && <p className="mt-0.5 line-clamp-1 text-xs text-white/60">{p.bio}</p>}
-        <div className="mt-3 flex items-center gap-2">
+        {p.bio && <p className="mt-0.5 line-clamp-1 text-[11px] text-white/60 sm:text-xs">{p.bio}</p>}
+        <div className="mt-2.5 flex items-center gap-2 sm:mt-3">
           <button
             onClick={() => {
               setCalling(true);
               onCall(p);
             }}
             disabled={calling || p.inCall}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+            className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110 active:scale-95 disabled:opacity-50 sm:gap-2 sm:px-4 sm:text-sm"
           >
             <Video size={16} />
             {p.inCall ? "In call" : calling ? "Calling…" : "Call"}
@@ -91,6 +91,8 @@ function DiscoveryCard({ p, onCall }: { p: DiscoveryProfile; onCall: (p: Discove
 function SkeletonCard() {
   return <div className="aspect-[3/4] animate-pulse rounded-3xl bg-surface ring-1 ring-white/5" />;
 }
+
+const GRID = "grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
 
 export default function SocialHome() {
   const router = useRouter();
@@ -145,11 +147,11 @@ export default function SocialHome() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen">
+      <div className="min-h-[100dvh]">
         <Nav />
-        <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6">
+        <main className="mx-auto max-w-7xl px-4 pb-24 pt-5 sm:px-6 sm:pt-6">
           {/* header */}
-          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
                 Discover
@@ -165,7 +167,7 @@ export default function SocialHome() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by name…"
-                className="w-full rounded-full border border-border bg-surface py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-primary"
+                className="w-full rounded-full border border-border bg-surface py-3 pl-10 pr-4 text-base outline-none transition focus:border-primary sm:text-sm"
               />
             </div>
           </div>
@@ -177,7 +179,7 @@ export default function SocialHome() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={`${GRID} gap-3`}>
               {Array.from({ length: 10 }).map((_, i) => (
                 <SkeletonCard key={i} />
               ))}
@@ -190,7 +192,7 @@ export default function SocialHome() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={`${GRID} gap-3`}>
               {filtered.map((p) => (
                 <DiscoveryCard key={p.userId} p={p} onCall={(x) => void startCall(x)} />
               ))}

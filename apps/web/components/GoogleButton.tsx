@@ -60,6 +60,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
       try {
         await loadGoogleScript();
         if (cancelled || !btnRef.current || !window.google) return;
+        const btnWidth = Math.min(320, Math.max(200, window.innerWidth - 48));
         window.google.accounts.id.initialize({
           client_id: CLIENT_ID,
           callback: async (resp) => {
@@ -88,7 +89,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
           theme: "filled_black",
           size: "large",
           shape: "pill",
-          width: 320,
+          width: btnWidth,
           text: "continue_with",
         });
         if (!cancelled) setState("ready");
@@ -125,7 +126,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
     <div className="flex justify-center">
       <div ref={btnRef} className={state === "loading" ? "opacity-0" : "opacity-100 transition"} />
       {state === "loading" && (
-        <div className="h-[44px] w-[320px] animate-pulse rounded-full bg-surface-2" />
+        <div className="h-11 w-full max-w-[320px] animate-pulse rounded-full bg-surface-2" />
       )}
     </div>
   );

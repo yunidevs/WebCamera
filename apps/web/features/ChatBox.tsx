@@ -51,9 +51,9 @@ export function ChatBox({ sessionId, privateSessionId }: { sessionId?: string; p
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Message…"
-          className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm focus:border-primary focus:outline-none"
+          className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-base focus:border-primary focus:outline-none"
         />
-        <button onClick={send} className="rounded-lg bg-primary px-3 py-2 text-sm text-white hover:bg-primary-light">Send</button>
+        <button onClick={send} className="min-h-11 rounded-lg bg-primary px-4 text-sm text-white hover:bg-primary-light">Send</button>
       </div>
     </div>
   );

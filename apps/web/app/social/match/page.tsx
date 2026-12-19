@@ -72,12 +72,12 @@ export default function MatchPage() {
 
   return (
     <AuthGuard>
-      <div className="relative flex min-h-screen flex-col overflow-hidden">
+      <div className="relative flex min-h-[100dvh] flex-col overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(142,42,78,0.14),transparent_65%)]" />
         <div className="relative">
           <Nav />
         </div>
-        <main className="relative flex flex-1 flex-col items-center justify-center px-5 pb-24">
+        <main className="safe-y relative flex flex-1 flex-col items-center justify-center px-5 pb-28 pt-8">
           <div className="relative mb-8 flex h-24 w-24 items-center justify-center">
             <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
             <span className="absolute inset-3 animate-pulse rounded-full border border-primary-light/40" />

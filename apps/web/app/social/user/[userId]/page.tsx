@@ -59,9 +59,9 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
 
   return (
     <AuthGuard>
-      <div className="min-h-screen">
+      <div className="min-h-[100dvh]">
         <Nav />
-        <main className="mx-auto max-w-lg px-4 py-10">
+        <main className="safe-y mx-auto max-w-lg px-4 py-8 sm:py-10">
           {error && <Card><p className="text-danger">{error}</p></Card>}
           {profile && (
             <Card className="overflow-hidden p-0">
@@ -83,7 +83,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
                   {profile.inCall ? "In call" : profile.online ? "Online" : "Offline"}
                 </span>
               </div>
-              <div className="space-y-4 p-6">
+              <div className="space-y-4 p-5 sm:p-6">
                 {profile.bio && <p className="text-text-dim">{profile.bio}</p>}
                 <div className="flex flex-wrap gap-2 text-sm text-text-dim">
                   {profile.country && <span className="rounded-full bg-surface-2 px-3 py-1">{profile.country}</span>}

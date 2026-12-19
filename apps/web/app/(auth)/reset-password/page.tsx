@@ -19,7 +19,7 @@ function ResetForm() {
   const { register, handleSubmit, formState: { isSubmitting } } = useForm({ resolver: zodResolver(schema) });
 
   return (
-    <Card className="w-full">
+    <Card className="max-h-[90dvh] w-full overflow-y-auto">
       <h1 className="mb-6 text-2xl font-bold">Choose a new password</h1>
       <form onSubmit={handleSubmit(async (d) => {
         try {
@@ -41,9 +41,9 @@ function ResetForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Nav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
+      <main className="safe-y mx-auto flex max-w-md flex-col items-center px-4 py-10 sm:py-16">
         <Suspense><ResetForm /></Suspense>
       </main>
     </div>

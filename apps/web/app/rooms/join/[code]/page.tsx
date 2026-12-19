@@ -30,9 +30,9 @@ export default function JoinRoomPage({ params }: { params: Promise<{ code: strin
 
   return (
     <AuthGuard>
-      <div className="min-h-screen">
+      <div className="min-h-[100dvh]">
         <Nav />
-        <main className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center">
+        <main className="safe-y mx-auto flex max-w-md flex-col items-center px-4 py-16">
           {joining ? (
             <>
               <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />

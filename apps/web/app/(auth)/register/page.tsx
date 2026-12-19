@@ -5,7 +5,7 @@ import { GoogleButton } from "@/components/GoogleButton";
 
 export default function RegisterPage() {
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-5">
+    <main className="safe-y relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-5 py-10">
       <div className="pointer-events-none absolute -top-32 h-[420px] w-[620px] rounded-full bg-primary/15 blur-[120px]" />
       <div className="relative w-full max-w-sm text-center">
         <Link href="/" className="font-display text-3xl font-semibold">

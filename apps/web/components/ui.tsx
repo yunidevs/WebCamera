@@ -18,7 +18,7 @@ export function Button({
   }[variant];
   return (
     <button
-      className={`rounded-full px-5 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${styles} ${className}`}
+      className={`min-h-11 rounded-full px-5 py-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${styles} ${className}`}
       {...props}
     >
       {children}
@@ -29,14 +29,14 @@ export function Button({
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-text placeholder:text-text-dim focus:border-primary focus:outline-none"
+      className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base text-text placeholder:text-text-dim focus:border-primary focus:outline-none"
       {...props}
     />
   );
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-border bg-surface p-6 ${className}`}>{children}</div>;
+  return <div className={`rounded-2xl border border-border bg-surface p-5 sm:p-6 ${className}`}>{children}</div>;
 }
 
 export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
@@ -74,7 +74,7 @@ export function AuthGuard({ children, roles }: { children: ReactNode; roles?: st
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-[100dvh] items-center justify-center">
         <Spinner />
       </div>
     );
