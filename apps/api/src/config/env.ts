@@ -4,6 +4,7 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().default(4000),
+  PORT: z.coerce.number().optional(), // Render/PaaS inject this; takes precedence over API_PORT
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   EXTRA_ORIGINS: z.string().default(''), // comma-separated extra allowed origins
   DATABASE_URL: z.string(),

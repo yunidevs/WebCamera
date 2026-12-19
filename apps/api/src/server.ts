@@ -72,8 +72,9 @@ app.use(errorHandler);
 const server = http.createServer(app);
 initSocket(server);
 
-server.listen(env.API_PORT, () => {
-  console.log(`[vynk-api] listening on http://localhost:${env.API_PORT}`);
+const port = env.PORT ?? env.API_PORT;
+server.listen(port, () => {
+  console.log(`[vynk-api] listening on http://localhost:${port}`);
 });
 
 process.on('SIGTERM', async () => {
