@@ -21,7 +21,8 @@
     "db:migrate": "pnpm --filter @vynk/api exec prisma migrate dev",
     "db:deploy": "pnpm --filter @vynk/api exec prisma migrate deploy",
     "db:seed": "pnpm --filter @vynk/api exec prisma db seed",
-    "db:generate": "pnpm --filter @vynk/api exec prisma generate"
+    "db:generate": "pnpm --filter @vynk/api exec prisma generate",
+    "postinstall": "pnpm --filter @vynk/api run prisma:generate"
   },
   "devDependencies": {
     "typescript": "^5.6.0"
