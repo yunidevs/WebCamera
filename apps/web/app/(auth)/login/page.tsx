@@ -1,20 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@vynk/validation";
 import { api } from "@/lib/api";
-import { useAuth } from "@/stores/auth";
-import { Button, Card, Field, Input } from "@/components/ui";
-import { Nav } from "@/components/Nav";
+import { useAuth, type AuthUser } from "@/stores/auth";
+import { GoogleButton } from "@/components/GoogleButton";
+import { Button, Field, Input } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
   const fetchMe = useAuth((s) => s.fetchMe);
   const [error, setError] = useState("");
+  const [showLegacy, setShowLegacy] = useState(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   });
@@ -24,36 +25,65 @@ export default function LoginPage() {
     try {
       await api.post("/auth/login", data);
       await fetchMe();
-      router.replace("/social");
+      const me = useAuth.getState().user as AuthUser | null;
+      router.replace(me && me.onboardingCompleted === false ? "/onboarding" : "/social");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Login failed");
     }
   }
 
   return (
-    <div className="min-h-screen">
-      <Nav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Card className="w-full">
-          <h1 className="mb-6 text-2xl font-bold">Welcome back</h1>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-5">
+      <div className="pointer-events-none absolute -top-32 h-[420px] w-[620px] rounded-full bg-primary/15 blur-[120px]" />
+      <div className="relative w-full max-w-sm text-center">
+        <Link href="/" className="font-display text-3xl font-semibold">
+          VYNK
+        </Link>
+        <h1 className="mt-8 text-2xl font-semibold">Welcome back</h1>
+        <p className="mt-2 text-sm text-text-dim">Sign in to continue your conversations.</p>
+
+        <div className="mt-8">
+          <GoogleButton onError={setError} />
+        </div>
+        {error && <p className="mt-4 text-sm text-danger">{error}</p>}
+
+        <div className="my-6 flex items-center gap-4 text-xs text-text-dim">
+          <span className="h-px flex-1 bg-border" />
+          or
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        {!showLegacy ? (
+          <button
+            onClick={() => setShowLegacy(true)}
+            className="text-sm text-text-dim underline-offset-4 hover:text-text hover:underline"
+          >
+            Sign in with email (existing account)
+          </button>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-left">
             <Field label="Email" error={errors.email?.message}>
               <Input type="email" autoComplete="email" {...register("email")} />
             </Field>
             <Field label="Password" error={errors.password?.message}>
               <Input type="password" autoComplete="current-password" {...register("password")} />
             </Field>
-            {error && <p className="text-sm text-danger">{error}</p>}
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Logging in…" : "Log in"}
             </Button>
+            <Link href="/forgot-password" className="block text-center text-xs text-text-dim hover:text-text">
+              Forgot password?
+            </Link>
           </form>
-          <div className="mt-4 flex justify-between text-sm">
-            <Link href="/forgot-password" className="text-primary-light hover:underline">Forgot password?</Link>
-            <Link href="/register" className="text-text-dim hover:text-text">Create account</Link>
-          </div>
-        </Card>
-      </main>
-    </div>
+        )}
+
+        <p className="mt-8 text-sm text-text-dim">
+          New to VYNK?{" "}
+          <Link href="/register" className="font-medium text-primary-light hover:underline">
+            Create account
+          </Link>
+        </p>
+      </div>
+    </main>
   );
 }

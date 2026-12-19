@@ -1,22 +1,33 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0a0a14;
-  --color-surface: #12121f;
-  --color-surface-2: #1a1a2e;
-  --color-border: #2a2a45;
-  --color-primary: #7c3aed;
-  --color-primary-light: #a78bfa;
-  --color-accent: #3b82f6;
-  --color-danger: #ef4444;
-  --color-success: #22c55e;
-  --color-text: #e8e8f0;
-  --color-text-dim: #9a9ab0;
+  /* VYNK palette — charcoal, warm white, wine/burgundy, dusty pink */
+  --color-bg: #0d0b10;
+  --color-surface: #16131b;
+  --color-surface-2: #1f1a26;
+  --color-border: #2e2637;
+  --color-primary: #8e2a4e;
+  --color-primary-light: #d99aa9;
+  --color-accent: #5c1a2e;
+  --color-gold: #c9a27a;
+  --color-danger: #e5484d;
+  --color-success: #4ade80;
+  --color-text: #f5f0ea;
+  --color-text-dim: #ab9f9a;
   --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
 }
 
 body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+::selection {
+  background: rgba(142, 42, 78, 0.45);
 }

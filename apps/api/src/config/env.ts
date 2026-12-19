@@ -21,6 +21,9 @@ const envSchema = z.object({
   VERIFICATION_PROVIDER: z.enum(['manual']).default('manual'),
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().int().min(0).max(90).default(30),
   CREDIT_VALUE_USD_CENTS: z.coerce.number().int().default(5),
+  RATE_LIMIT_AUTH: z.coerce.number().int().positive().optional(),
+  RATE_LIMIT_API: z.coerce.number().int().positive().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(), // Google OAuth web client ID (audience check)
 });
 
 const parsed = envSchema.safeParse(process.env);

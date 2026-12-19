@@ -1,0 +1,173 @@
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+
+const API = "http://localhost:4000";
+
+// Log in via the API — the request context shares its cookie jar with the
+// browser context, so the session is authenticated for subsequent page loads.
+// Also opens the app so the socket connects (needed for incoming-call UI).
+async function loginViaAPI(context: BrowserContext, page: Page, email: string, password = "demo1234") {
+  const res = await context.request.post(`${API}/api/v1/auth/login`, {
+    data: { email, password },
+  });
+  if (!res.ok()) throw new Error(`login failed for ${email}: ${res.status()} ${await res.text()}`);
+  await page.goto("/social");
+  // Wait until the auth store resolves so guards don't bounce to /login
+  await page.waitForLoadState("networkidle").catch(() => {});
+}
+
+async function twoUsers(browser: import("@playwright/test").Browser) {
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  pageA.on("console", (m) => console.log("[A]", m.type(), m.text().slice(0, 200)));
+  pageB.on("console", (m) => console.log("[B]", m.type(), m.text().slice(0, 200)));
+  return { ctxA, ctxB, pageA, pageB };
+}
+
+async function remoteVideoReady(page: Page, timeout = 30_000) {
+  // Remote fullscreen video is the first <video> in DOM order (PiP local is second)
+  const remote = page.locator("video").first();
+  await expect(remote).toBeVisible({ timeout });
+  await expect
+    .poll(async () => remote.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout })
+    .toBeGreaterThan(0);
+}
+
+test.describe("VYNK calls", () => {
+  test("matching: two browsers pair and see each other", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+
+    await pageA.goto("/social/match");
+    await pageB.goto("/social/match");
+
+    // Both should auto-navigate to the same call page
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    const urlA = pageA.url();
+    const urlB = pageB.url();
+    expect(urlA).toBe(urlB);
+
+    // Both see remote video with real frames (fake devices)
+    await remoteVideoReady(pageA);
+    await remoteVideoReady(pageB);
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+
+  test("direct call: profile -> call -> incoming -> accept -> video", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await loginViaAPI(ctxA, pageA, "alice@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "dave@vynk.dev");
+
+    // Alice opens Dave's profile and calls
+    await pageA.goto("/social");
+    await pageA.locator(`a[href*="/social/user/"]`).first().waitFor({ timeout: 10_000 }).catch(() => {});
+    // Navigate directly: fetch dave id via API inside page context
+    const daveId = await pageA.evaluate(async () => {
+      const r = await fetch("http://localhost:4000/api/v1/profiles?pageSize=50", { credentials: "include" });
+      const d = await r.json();
+      const dave = d.items.find((p: { username: string }) => p.username === "dave");
+      return dave?.userId;
+    });
+    expect(daveId).toBeTruthy();
+    await pageA.goto(`/social/user/${daveId}`);
+    await pageA.getByRole("button", { name: /^call$/i }).click();
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 15_000 });
+
+    // Dave gets incoming call dialog and accepts
+    await expect(pageB.getByText(/incoming call/i)).toBeVisible({ timeout: 15_000 });
+    await pageB.getByRole("button", { name: /accept/i }).click();
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 15_000 });
+
+    await remoteVideoReady(pageA);
+    await remoteVideoReady(pageB);
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+
+  test("controls: mic/camera toggles reflect on remote side", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await pageA.goto("/social/match");
+    await pageB.goto("/social/match");
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await remoteVideoReady(pageA);
+    await remoteVideoReady(pageB);
+
+    // Alice mutes mic — her button state changes
+    const micBtnA = pageA.getByLabel(/silenciar micrófono|activar micrófono/i);
+    await micBtnA.click();
+    await expect(pageA.getByLabel(/activar micrófono/i)).toBeVisible();
+    // Reactivate
+    await pageA.getByLabel(/activar micrófono/i).click();
+    await expect(pageA.getByLabel(/silenciar micrófono/i)).toBeVisible();
+
+    // Camera off/on
+    await pageA.getByLabel(/apagar cámara/i).click();
+    await expect(pageA.getByLabel(/encender cámara/i)).toBeVisible();
+    await pageA.getByLabel(/encender cámara/i).click();
+    await expect(pageA.getByLabel(/apagar cámara/i)).toBeVisible();
+
+    // Remote still sees video after toggles
+    await remoteVideoReady(pageB);
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+
+  test("stop ends call for both and frees the session", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await pageA.goto("/social/match");
+    await pageB.goto("/social/match");
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await remoteVideoReady(pageA);
+
+    await pageA.getByLabel(/finalizar llamada/i).click();
+    // Alice goes back to social; Bob should get partner-left / ended state
+    await pageA.waitForURL(/\/social/, { timeout: 15_000 });
+    await expect(pageB.getByText(/salió de la llamada|finalizada/i)).toBeVisible({ timeout: 15_000 });
+    await pageB.getByRole("button", { name: /volver/i }).click();
+    await pageB.waitForURL(/\/social/, { timeout: 15_000 });
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+
+  test("next returns to matching and can pair again", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await pageA.goto("/social/match");
+    await pageB.goto("/social/match");
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await remoteVideoReady(pageA);
+    const firstCallUrl = pageA.url();
+
+    // Next: Alice rotates — Dave should auto-return to matching too
+    await pageA.getByLabel(/siguiente persona/i).click();
+    await pageA.waitForURL(/\/social\/match/, { timeout: 15_000 });
+    await pageB.waitForURL(/\/social\/match/, { timeout: 15_000 });
+
+    // Both auto-search and re-match into a NEW session
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 25_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 25_000 });
+    expect(pageA.url()).toBe(pageB.url());
+    expect(pageA.url()).not.toBe(firstCallUrl);
+    await remoteVideoReady(pageA);
+    await remoteVideoReady(pageB);
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+});

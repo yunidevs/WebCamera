@@ -32,6 +32,28 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export const forgotPasswordSchema = z.object({
   email: z.string().email(),
 });
+
+// ---- Google OAuth ----
+export const googleAuthSchema = z.object({
+  credential: z.string().min(10).max(8192),
+});
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;
+
+export const GENDERS = ["MALE", "FEMALE"] as const;
+export type Gender = (typeof GENDERS)[number];
+
+// ---- Onboarding (post-OAuth profile setup) ----
+export const onboardingSchema = z.object({
+  alias: z
+    .string()
+    .min(2)
+    .max(30)
+    .regex(/^[a-zA-Z0-9_]+$/, "letters, numbers and underscores only"),
+  gender: z.enum(GENDERS),
+  interestedIn: z.array(z.enum(GENDERS)).min(1).max(2),
+  age: z.number().int().min(18, "You must be at least 18").max(120),
+});
+export type OnboardingInput = z.infer<typeof onboardingSchema>;
 export const resetPasswordSchema = z.object({
   token: z.string().min(10),
   password: z.string().min(8).max(128),

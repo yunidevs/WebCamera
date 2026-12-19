@@ -1,0 +1,22 @@
+# LiveKit server configuration for local development.
+#
+# IMPORTANT: `rtc.node_ip` must be the LAN IP of the machine running Docker
+# (e.g. `ipconfig` -> "IPv4 Address"). It is the address browsers use for
+# WebRTC media (ICE). If your IP changes, update this file and restart:
+#   docker compose up -d livekit
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # Host LAN IP so browsers on this machine / LAN can reach the media ports
+  # through Docker's published ports (7881/tcp, 7882/udp).
+  node_ip: 192.168.1.83
+  use_external_ip: false
+
+keys:
+  "devkey": "secret"
+
+logging:
+  level: info
+  json: false

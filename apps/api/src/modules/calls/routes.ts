@@ -18,11 +18,21 @@ callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res
   const { userId } = z.object({ userId: z.string().uuid() }).parse(req.body);
   if (userId === req.userId) throw new HttpError(400, 'CANNOT_CALL_SELF', 'Cannot call yourself');
 
+  // Caller must have completed onboarding (self-declared 18+)
+  const callerCheck = await prisma.user.findUnique({
+    where: { id: req.userId },
+    select: { onboardingCompleted: true, age: true },
+  });
+  if (!callerCheck?.onboardingCompleted || (callerCheck.age ?? 0) < 18) {
+    throw new HttpError(403, 'ONBOARDING_REQUIRED', 'Complete onboarding before calling');
+  }
+
   const target = await prisma.user.findUnique({
     where: { id: userId },
     include: { profile: { select: { username: true, displayName: true, avatarUrl: true } }, preferences: true },
   });
-  if (!target || target.status !== 'ACTIVE' || !target.preferences?.socialEnabled) {
+  if (!target || target.status !== 'ACTIVE' || !target.preferences?.socialEnabled
+    || !target.onboardingCompleted || (target.age ?? 0) < 18) {
     throw new HttpError(404, 'USER_NOT_AVAILABLE', 'User not available for calls');
   }
   if (await areBlocked(req.userId!, userId)) {
@@ -102,15 +112,53 @@ callsRouter.post('/:sessionId/token', requireAuth, async (req: Request, res: Res
   });
 });
 
-// End a session (participant-initiated)
-callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Response) => {
+// Decline an incoming call — cancels the session and notifies the caller
+callsRouter.post('/:sessionId/reject', requireAuth, async (req: Request, res: Response) => {
   const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
   const participant = await prisma.sessionParticipant.findFirst({
     where: { sessionId, userId: req.userId },
   });
   if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant');
 
+  const session = await prisma.session.findUnique({ where: { id: sessionId } });
+  if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') {
+    return res.json({ ok: true }); // already finished — idempotent
+  }
+
+  const other = await prisma.sessionParticipant.findFirst({
+    where: { sessionId, userId: { not: req.userId } },
+    select: { userId: true },
+  });
+
   await prisma.$transaction(async (tx) => {
+    await tx.sessionParticipant.updateMany({
+      where: { sessionId, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+    await tx.session.update({ where: { id: sessionId }, data: { status: 'CANCELLED', endedAt: new Date() } });
+  });
+  await deleteRoom(session.roomName);
+
+  if (other) {
+    getIo()?.to(`user:${other.userId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId });
+    getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId, by: req.userId });
+  }
+  res.json({ ok: true });
+});
+
+// End a session (participant-initiated)
+callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Response) => {
+  const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
+  const { reason } = z.object({ reason: z.enum(['leave', 'next']).optional() }).parse(req.body ?? {});
+  const participant = await prisma.sessionParticipant.findFirst({
+    where: { sessionId, userId: req.userId },
+  });
+  if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant');
+
+  const session = await prisma.session.findUnique({ where: { id: sessionId } });
+  if (!session) throw new HttpError(404, 'NOT_FOUND', 'Session not found');
+
+  const result = await prisma.$transaction(async (tx) => {
     await tx.sessionParticipant.updateMany({
       where: { sessionId, userId: req.userId, leftAt: null },
       data: { leftAt: new Date() },
@@ -119,8 +167,20 @@ callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Respo
     if (remaining === 0) {
       await tx.session.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
     }
+    return { remaining };
   });
-  await deleteRoom((await prisma.session.findUnique({ where: { id: sessionId } }))!.roomName);
+
+  // Notify peers over socket so their UI updates even without the socket handler
+  if (result.remaining === 0) {
+    getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId });
+  } else {
+    getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_PARTICIPANT_DISCONNECTED, { userId: req.userId });
+    if (reason === 'next') {
+      // WarpMeet-style Next: partner returns to matching automatically
+      getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_NEXT, { sessionId });
+    }
+  }
+  await deleteRoom(session.roomName);
   res.json({ ok: true });
 });
 

@@ -17,7 +17,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
   });
 
-  if (res.status === 401 && !path.startsWith("/auth/")) {
+  // Auth-flow endpoints must not trigger a refresh loop; everything else (incl. /auth/me)
+  // gets one silent refresh + retry so sessions survive access-token expiry.
+  const isAuthFlow = /^\/auth\/(login|register|refresh|logout|forgot|reset)/.test(path);
+  if (res.status === 401 && !isAuthFlow) {
     // try refresh once
     const refreshed = await fetch(`${API_URL}/api/v1/auth/refresh`, {
       method: "POST",

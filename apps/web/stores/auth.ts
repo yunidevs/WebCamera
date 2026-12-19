@@ -7,6 +7,10 @@ export interface AuthUser {
   id: string;
   email: string;
   role: "USER" | "CREATOR" | "MODERATOR" | "ADMIN";
+  age?: number | null;
+  gender?: "MALE" | "FEMALE" | null;
+  interestedIn?: ("MALE" | "FEMALE")[];
+  onboardingCompleted?: boolean;
   username?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;

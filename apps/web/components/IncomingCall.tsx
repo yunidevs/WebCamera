@@ -20,7 +20,11 @@ export function IncomingCall() {
 
   useEffect(() => {
     if (!socket) return;
-    const onIncoming = (payload: IncomingCall) => setCall(payload);
+    const onIncoming = (payload: IncomingCall) => {
+      // Warm the route bundle so Accept lands instantly
+      router.prefetch(`/social/call/${payload.sessionId}`);
+      setCall(payload);
+    };
     const onEnded = () => setCall(null);
     socket.on(SOCKET_EVENTS.CALL_INCOMING, onIncoming);
     socket.on(SOCKET_EVENTS.CALL_ENDED, onEnded);
@@ -45,7 +49,8 @@ export function IncomingCall() {
     if (!call) return;
     const sessionId = call.sessionId;
     setCall(null);
-    await api.post(`/calls/${sessionId}/end`).catch(() => {});
+    // Dedicated reject path — cancels the session and notifies the caller
+    await api.post(`/calls/${sessionId}/reject`).catch(() => {});
   }
 
   return (

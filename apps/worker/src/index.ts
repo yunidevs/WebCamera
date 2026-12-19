@@ -23,11 +23,21 @@ async function tick() {
     data: { status: 'EXPIRED', respondedAt: now },
   });
 
-  // Cancel stale pending sessions older than 30 min
+  // Cancel unanswered PENDING sessions older than 5 minutes (ring timeout)
   await prisma.session.updateMany({
-    where: { status: 'PENDING', createdAt: { lt: new Date(now.getTime() - 30 * 60 * 1000) } },
+    where: { status: 'PENDING', createdAt: { lt: new Date(now.getTime() - 5 * 60 * 1000) } },
     data: { status: 'CANCELLED', endedAt: now },
   });
+
+  // End ACTIVE sessions where every participant already left (missed disconnect events)
+  const staleActive = await prisma.session.findMany({
+    where: { status: 'ACTIVE', participants: { none: { leftAt: null } } },
+    select: { id: true, roomName: true },
+  });
+  for (const s of staleActive) {
+    await prisma.session.update({ where: { id: s.id }, data: { status: 'ENDED', endedAt: now } });
+    console.log(`[worker] ended stale active session ${s.id}`);
+  }
 
   // Auto-end private sessions past booked duration (reservedCredits / rate)
   const active = await prisma.privateSession.findMany({

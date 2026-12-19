@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from '@vynk/validation';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema } from '@vynk/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { authLimiter } from '../../middleware/rateLimit.js';
 import { requireAuth, setAuthCookies, clearAuthCookies, getRefreshCookie, signAccessToken, signRefreshToken } from '../../middleware/auth.js';
@@ -24,6 +24,20 @@ authRouter.post('/login', authLimiter, validateBody(loginSchema), async (req: Re
   const { raw, record } = await svc.createRefreshTokenRecord(user.id, req.headers['user-agent']);
   const refresh = signRefreshToken(user.id, record.id);
   setAuthCookies(res, access, refresh);
+  res.json({ user: svc.publicUser(user) });
+});
+
+authRouter.post('/google', authLimiter, validateBody(googleAuthSchema), async (req: Request, res: Response) => {
+  const user = await svc.googleLogin(req.body.credential);
+  const access = signAccessToken(user.id, user.role);
+  const { record } = await svc.createRefreshTokenRecord(user.id, req.headers['user-agent']);
+  const refresh = signRefreshToken(user.id, record.id);
+  setAuthCookies(res, access, refresh);
+  res.json({ user: svc.publicUser(user) });
+});
+
+authRouter.post('/onboarding', requireAuth, validateBody(onboardingSchema), async (req: Request, res: Response) => {
+  const user = await svc.completeOnboarding(req.userId!, req.body);
   res.json({ user: svc.publicUser(user) });
 });
 

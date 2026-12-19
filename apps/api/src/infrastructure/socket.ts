@@ -5,6 +5,7 @@ import { allowedOrigin } from '../config/cors.js';
 import { prisma } from './prisma.js';
 import { redis } from './redis.js';
 import { SOCKET_EVENTS } from '@vynk/shared';
+import { areBlocked } from '../modules/blocks/routes.js';
 import jwt from 'jsonwebtoken';
 import { getAccessCookie } from '../middleware/auth.js';
 import type { Socket } from 'socket.io';
@@ -43,7 +44,11 @@ export function initSocket(httpServer: HttpServer): SocketServer {
     socket.join(`user:${user.id}`);
 
     socket.on('disconnect', () => {
-      // Matching cleanup handled by matching module listeners below
+      // Remove from matching queue so we never pair a ghost
+      void (async () => {
+        await redis.srem('matching:queue', user.id);
+        await redis.del(`matchmeta:${user.id}`);
+      })();
     });
   });
 
@@ -69,6 +74,15 @@ export function registerMatchingHandlers(server: SocketServer) {
         socket.emit(SOCKET_EVENTS.MATCHING_TIMEOUT, { reason: 'PRIVATE_MATCHING_DISABLED' });
         return;
       }
+      // Only onboarded adults (self-declared 18+) can enter the matching queue
+      const me = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { onboardingCompleted: true, age: true },
+      });
+      if (!me?.onboardingCompleted || (me.age ?? 0) < 18) {
+        socket.emit(SOCKET_EVENTS.MATCHING_TIMEOUT, { reason: 'ONBOARDING_REQUIRED' });
+        return;
+      }
       // Enqueue with metadata
       await redis.hset(`matchmeta:${user.id}`, {
         languages: JSON.stringify(payload?.languages ?? []),
@@ -81,38 +95,114 @@ export function registerMatchingHandlers(server: SocketServer) {
 
     socket.on(SOCKET_EVENTS.MATCHING_LEAVE, async () => {
       const user = socket.data.user as { id: string };
+      // Only remove from the queue — do NOT delete matchmeta. A JOIN/LEAVE
+      // race (StrictMode remount) can reorder sadd/srem; keeping the meta is
+      // safe because tryMatch validates socket liveness and only reads meta
+      // for queue members.
       await redis.srem(MATCHING_QUEUE, user.id);
-      await redis.del(`matchmeta:${user.id}`);
     });
   });
 }
 
 async function tryMatch(server: SocketServer) {
-  // Simple FIFO matching with block exclusion. For scale, replace with Redis streams/workers.
-  const members = await redis.smembers(MATCHING_QUEUE);
-  if (members.length < 2) return;
+  // Serialize match attempts — concurrent joins must not create duplicate sessions
+  const locked = await redis.set('matching:lock', '1', 'PX', 2000, 'NX');
+  if (!locked) return;
+  try {
+    await tryMatchInner(server);
+  } finally {
+    await redis.del('matching:lock');
+  }
+}
 
-  const [aId, bId] = members;
-  if (!aId || !bId) return;
+interface MatchCandidate {
+  id: string;
+  gender: string | null;
+  interestedIn: string[];
+  age: number | null;
+  onboardingCompleted: boolean;
+  profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null;
+}
 
-  const { areBlocked } = await import('../modules/blocks/routes.js');
-  if (await areBlocked(aId, bId)) {
-    // skip this pair — rotate: move a to end
-    await redis.srem(MATCHING_QUEUE, aId);
-    await redis.sadd(MATCHING_QUEUE, aId);
+function isAdultOnboarded(u: MatchCandidate): boolean {
+  return u.onboardingCompleted && (u.age ?? 0) >= 18;
+}
+
+// Mutual compatibility: each side's gender must be in the other's interestedIn
+function isCompatible(a: MatchCandidate, b: MatchCandidate): boolean {
+  if (!a.gender || !b.gender) return false;
+  return a.interestedIn.includes(b.gender) && b.interestedIn.includes(a.gender);
+}
+
+async function tryMatchInner(server: SocketServer) {
+  // Simple FIFO matching with block + preference exclusion. For scale, replace with Redis streams/workers.
+  // Loop so stale queue entries (dead sockets) are evicted and real pairs still match.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const members = await redis.smembers(MATCHING_QUEUE);
+    if (members.length < 2) return;
+
+    // Load metadata + socket liveness for every member
+    const infos = await Promise.all(
+      members.map(async (id) => {
+        const meta = await redis.hgetall(`matchmeta:${id}`);
+        const alive = !!meta?.socketId && server.sockets.sockets.has(meta.socketId);
+        return { id, alive };
+      }),
+    );
+
+    // Evict ghosts: queue entries whose socket is no longer connected
+    for (const info of infos) {
+      if (!info.alive) {
+        await redis.srem(MATCHING_QUEUE, info.id);
+        await redis.del(`matchmeta:${info.id}`);
+      }
+    }
+    const aliveIds = infos.filter((i) => i.alive).map((i) => i.id);
+    if (aliveIds.length < 2) continue;
+
+    const users = await prisma.user.findMany({
+      where: { id: { in: aliveIds } },
+      include: { profile: true },
+    });
+    const byId = new Map(users.map((u) => [u.id, u as MatchCandidate]));
+
+    // Drop users that vanished or are not eligible (not onboarded / under 18)
+    const eligible = aliveIds.filter((id) => {
+      const u = byId.get(id);
+      if (!u || !isAdultOnboarded(u)) {
+        void redis.srem(MATCHING_QUEUE, id);
+        void redis.del(`matchmeta:${id}`);
+        return false;
+      }
+      return true;
+    });
+    if (eligible.length < 2) continue;
+
+    // Find the first mutually compatible, unblocked pair
+    for (let i = 0; i < eligible.length; i++) {
+      for (let j = i + 1; j < eligible.length; j++) {
+        const aId = eligible[i]!;
+        const bId = eligible[j]!;
+        const a = byId.get(aId)!;
+        const b = byId.get(bId)!;
+        if (!isCompatible(a, b)) continue;
+        if (await areBlocked(aId, bId)) continue;
+        await createMatch(server, aId, bId, a, b);
+        return;
+      }
+    }
+    // No compatible pair right now — wait for more users to join
     return;
   }
+}
 
-  const [aMeta, bMeta] = await Promise.all([redis.hgetall(`matchmeta:${aId}`), redis.hgetall(`matchmeta:${bId}`)]);
-  const aSocketId = aMeta?.socketId;
-  const bSocketId = bMeta?.socketId;
-  if (!aSocketId || !bSocketId) return;
-
-  const [aUser, bUser] = await Promise.all([
-    prisma.user.findUnique({ where: { id: aId }, include: { profile: true } }),
-    prisma.user.findUnique({ where: { id: bId }, include: { profile: true } }),
-  ]);
-  if (!aUser || !bUser) return;
+async function createMatch(
+  server: SocketServer,
+  aId: string,
+  bId: string,
+  aUser: { id: string; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
+  bUser: { id: string; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
+) {
 
   const roomName = `social_${aId.slice(0, 8)}_${bId.slice(0, 8)}_${Date.now()}`;
   const session = await prisma.session.create({
@@ -139,8 +229,8 @@ async function tryMatch(server: SocketServer) {
       country: bUser.profile?.country,
     },
   };
-  server.to(aSocketId).emit(SOCKET_EVENTS.MATCHING_FOUND, payload);
-  server.to(bSocketId).emit(SOCKET_EVENTS.MATCHING_FOUND, {
+  server.to(`user:${aId}`).emit(SOCKET_EVENTS.MATCHING_FOUND, payload);
+  server.to(`user:${bId}`).emit(SOCKET_EVENTS.MATCHING_FOUND, {
     ...payload,
     partner: {
       id: aUser.id,
@@ -162,11 +252,20 @@ function registerCallHandlers(server: SocketServer) {
         where: { sessionId: payload.sessionId, userId: user.id },
       });
       if (!participant) return socket.emit('error', { code: 'FORBIDDEN', message: 'Not a participant' });
+      // Joining a call removes the user from the matching queue — prevents
+      // re-matching while already in a session (e.g. StrictMode re-join)
+      await redis.srem('matching:queue', user.id);
+      await redis.del(`matchmeta:${user.id}`);
       await socket.join(`session:${payload.sessionId}`);
       const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
       if (session && session.status === 'PENDING') {
         await prisma.session.update({ where: { id: session.id }, data: { status: 'ACTIVE', startedAt: new Date() } });
       }
+      // Rejoin allowed: clear previous leftAt so refresh/reconnect works
+      await prisma.sessionParticipant.updateMany({
+        where: { sessionId: payload.sessionId, userId: user.id, leftAt: { not: null } },
+        data: { leftAt: null },
+      });
       socket.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_ACCEPTED, { userId: user.id });
     });
 

@@ -58,7 +58,7 @@ profilesRouter.get('/', requireAuth, validateQuery(paginationSchema), async (req
   const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
   const where = {
     isPublic: true,
-    user: { status: 'ACTIVE', role: { in: ['USER' as const, 'CREATOR' as const] } },
+    user: { status: 'ACTIVE', role: { in: ['USER' as const, 'CREATOR' as const] }, onboardingCompleted: true, age: { gte: 18 } },
   };
   const [items, total] = await Promise.all([
     prisma.profile.findMany({

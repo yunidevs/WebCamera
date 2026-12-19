@@ -41,8 +41,8 @@ export function Nav() {
           </div>
         ) : (
           <div className="flex gap-2">
-            <Link href="/login"><Button variant="ghost">Log in</Button></Link>
-            <Link href="/register"><Button>Sign up</Button></Link>
+            <Link href="/login"><Button variant="ghost">Sign in</Button></Link>
+            <Link href="/register"><Button>Start</Button></Link>
           </div>
         )}
       </div>

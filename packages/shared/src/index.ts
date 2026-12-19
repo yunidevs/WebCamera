@@ -12,6 +12,7 @@ export const SOCKET_EVENTS = {
   CALL_REJECTED: "call:rejected",
   CALL_ENDED: "call:ended",
   CALL_PARTICIPANT_DISCONNECTED: "call:participant-disconnected",
+  CALL_NEXT: "call:next",
   CALL_RECONNECTING: "call:reconnecting",
   // private sessions
   PRIVATE_SESSION_REQUESTED: "private-session:requested",

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AuthGuard, Button, Card } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import { api, ApiError } from "@/lib/api";
+import { setCallPartner } from "@/lib/callPartner";
 
 interface Profile {
   username: string;
@@ -42,7 +43,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
     setCallError("");
     try {
       const { sessionId } = await api.post<{ sessionId: string }>("/calls/direct", { userId });
-      sessionStorage.setItem("callPartnerId", userId);
+      setCallPartner(userId, profile?.displayName ?? profile?.username ?? "Partner");
       router.push(`/social/call/${sessionId}`);
     } catch (e) {
       setCallError(e instanceof ApiError ? e.message : "Call failed");

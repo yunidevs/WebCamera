@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/stores/auth";
 
 export function Button({
@@ -56,11 +56,21 @@ export function Spinner() {
 export function AuthGuard({ children, roles }: { children: ReactNode; roles?: string[] }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const onOnboarding = pathname === "/onboarding";
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
-    if (!loading && user && roles && !roles.includes(user.role)) router.replace("/social");
-  }, [user, loading, router, roles]);
+    if (loading) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    if (!onOnboarding && user.onboardingCompleted === false) {
+      router.replace("/onboarding");
+      return;
+    }
+    if (roles && !roles.includes(user.role)) router.replace("/social");
+  }, [user, loading, router, roles, onOnboarding]);
 
   if (loading || !user) {
     return (

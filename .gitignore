@@ -10,3 +10,7 @@ coverage/
 !.env.example
 prisma/migrations/dev.db*
 .DS_Store
+
+# Playwright
+test-results/
+playwright-report/

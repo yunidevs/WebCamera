@@ -9,6 +9,7 @@ import { ChatBox } from "@/features/ChatBox";
 import { ReportDialog } from "@/components/ReportDialog";
 import { api } from "@/lib/api";
 import { useSocket } from "@/lib/socket";
+import { getCallPartner } from "@/lib/callPartner";
 
 export default function PrivateSessionPage({ params }: { params: Promise<{ privateSessionId: string }> }) {
   const { privateSessionId } = use(params);
@@ -16,29 +17,20 @@ export default function PrivateSessionPage({ params }: { params: Promise<{ priva
   const socket = useSocket();
   const [showChat, setShowChat] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [partnerId, setPartnerId] = useState<string | null>(null);
+  const [partner, setPartner] = useState<{ id: string | null; name: string | null }>({ id: null, name: null });
   const [billed, setBilled] = useState<number | null>(null);
 
   useEffect(() => {
+    setPartner(getCallPartner());
     socket?.emit("private-session:join", { privateSessionId });
     const onEnd = (payload: { privateSessionId: string; billedCredits?: number }) => {
       if (payload.privateSessionId === privateSessionId) {
         setBilled(payload.billedCredits ?? null);
-        setTimeout(() => router.replace("/private/requests"), 3000);
       }
     };
     socket?.on("private-session:ended", onEnd);
     return () => { socket?.off("private-session:ended", onEnd); };
-  }, [socket, privateSessionId, router]);
-
-  useEffect(() => {
-    api.get<{ items: { id: string; isRequester: boolean; partner?: { userId: string } }[] }>("/private-sessions/mine?pageSize=50")
-      .then((d) => {
-        const me = d.items.find((i) => i.id === privateSessionId);
-        setPartnerId(me?.partner?.userId ?? null);
-      })
-      .catch(() => {});
-  }, [privateSessionId]);
+  }, [socket, privateSessionId]);
 
   const endSession = useCallback(async () => {
     await api.post(`/private-sessions/${privateSessionId}/end`).catch(() => {});
@@ -49,9 +41,9 @@ export default function PrivateSessionPage({ params }: { params: Promise<{ priva
     return (
       <AuthGuard>
         <div className="flex h-screen flex-col items-center justify-center gap-4">
-          <h1 className="text-2xl font-bold">Session ended</h1>
-          <p className="text-text-dim">Billed: {billed} credits</p>
-          <p className="text-sm text-text-dim">Redirecting…</p>
+          <h1 className="text-2xl font-bold">Sesión finalizada</h1>
+          <p className="text-text-dim">Facturado: {billed} créditos</p>
+          <button onClick={() => router.replace("/private/requests")} className="text-primary-light hover:underline">Volver a solicitudes</button>
         </div>
       </AuthGuard>
     );
@@ -59,26 +51,28 @@ export default function PrivateSessionPage({ params }: { params: Promise<{ priva
 
   return (
     <AuthGuard>
-      <div className="flex h-screen flex-col">
+      <div className="flex h-[100dvh] flex-col">
         <Nav />
         <div className="flex flex-1 overflow-hidden">
-          <div className="flex-1">
+          <div className="relative flex-1">
             <CallRoom
               sessionId={privateSessionId}
               tokenEndpoint={`/private-sessions/${privateSessionId}/token`}
+              partnerName={partner.name ?? undefined}
               onEnded={() => void endSession()}
               onReport={() => setReportOpen(true)}
             />
+            <button
+              onClick={() => setShowChat((v) => !v)}
+              className="absolute right-4 top-20 z-10 rounded-full bg-black/50 p-3 text-white hover:bg-black/70 md:top-4"
+              title="Chat"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+            </button>
           </div>
-          {showChat && <div className="w-80 border-l border-border"><ChatBox privateSessionId={privateSessionId} /></div>}
+          {showChat && <div className="w-full border-l border-border bg-surface md:w-80"><ChatBox privateSessionId={privateSessionId} /></div>}
         </div>
-        <div className="flex justify-center gap-3 border-t border-border bg-surface py-2">
-          <button onClick={() => setShowChat((v) => !v)} className="rounded-lg px-4 py-2 text-sm hover:bg-surface-2">
-            {showChat ? "Hide chat" : "Chat"}
-          </button>
-          <button onClick={() => setReportOpen(true)} className="rounded-lg px-4 py-2 text-sm text-red-300 hover:bg-surface-2">Report</button>
-        </div>
-        <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} reportedUserId={partnerId ?? ""} />
+        <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} reportedUserId={partner.id ?? ""} />
       </div>
     </AuthGuard>
   );
