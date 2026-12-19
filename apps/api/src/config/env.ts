@@ -5,6 +5,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().default(4000),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  EXTRA_ORIGINS: z.string().default(''), // comma-separated extra allowed origins
   DATABASE_URL: z.string(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_ACCESS_SECRET: z.string().min(16),

@@ -23,6 +23,8 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const [callError, setCallError] = useState("");
 
   useState(() => {
     api.get<{ profile: Profile }>(`/profiles/${userId}`)
@@ -33,6 +35,19 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
   async function block() {
     await api.post("/blocks", { userId });
     setBlocked(true);
+  }
+
+  async function call() {
+    setCalling(true);
+    setCallError("");
+    try {
+      const { sessionId } = await api.post<{ sessionId: string }>("/calls/direct", { userId });
+      sessionStorage.setItem("callPartnerId", userId);
+      router.push(`/social/call/${sessionId}`);
+    } catch (e) {
+      setCallError(e instanceof ApiError ? e.message : "Call failed");
+      setCalling(false);
+    }
   }
 
   return (
@@ -58,11 +73,15 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
                 {profile.languages?.map((l) => <span key={l} className="rounded bg-surface-2 px-2 py-0.5">{l}</span>)}
               </div>
               <div className="mt-6 flex gap-3">
+                <Button onClick={() => void call()} disabled={calling || blocked}>
+                  {calling ? "Calling…" : "Call"}
+                </Button>
                 <Button variant="secondary" onClick={() => router.back()}>Back</Button>
                 <Button variant="danger" onClick={() => void block()} disabled={blocked}>
                   {blocked ? "Blocked" : "Block user"}
                 </Button>
               </div>
+              {callError && <p className="mt-3 text-sm text-danger">{callError}</p>}
             </Card>
           )}
         </main>

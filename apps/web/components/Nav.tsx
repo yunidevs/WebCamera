@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAuth } from "@/stores/auth";
 import { Button } from "./ui";
+import { IncomingCall } from "./IncomingCall";
 
 const links = [
   { href: "/social", label: "Social" },
@@ -14,6 +15,8 @@ const links = [
 export function Nav() {
   const { user, logout } = useAuth();
   return (
+    <>
+    {user && <IncomingCall />}
     <nav className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <Link href="/" className="text-xl font-bold tracking-tight">
@@ -44,5 +47,6 @@ export function Nav() {
         )}
       </div>
     </nav>
+    </>
   );
 }

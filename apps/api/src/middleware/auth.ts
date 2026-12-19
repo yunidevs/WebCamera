@@ -20,8 +20,11 @@ const REFRESH_COOKIE = 'vynk_rt';
 
 const cookieOpts = {
   httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: env.NODE_ENV === 'production',
+  // 'none' + secure so cookies also flow when the app is opened via a
+  // different local origin (127.0.0.1 vs localhost vs preview proxy).
+  // Secure cookies are accepted on http://localhost and http://127.0.0.1.
+  sameSite: 'none' as const,
+  secure: true,
   path: '/',
 };
 

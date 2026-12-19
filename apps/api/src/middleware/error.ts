@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { ZodError } from 'zod';
 
 export class HttpError extends Error {
   constructor(
@@ -15,6 +16,9 @@ export function notFound(_req: Request, res: Response) {
 }
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  if (err instanceof ZodError) {
+    return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Invalid request', details: err.flatten().fieldErrors });
+  }
   if (err instanceof HttpError) {
     return res.status(err.status).json({ code: err.code, message: err.message });
   }

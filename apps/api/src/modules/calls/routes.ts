@@ -6,8 +6,72 @@ import { prisma } from '../../infrastructure/prisma.js';
 import { createLiveKitToken, deleteRoom } from '../../infrastructure/livekit.js';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
+import { SOCKET_EVENTS } from '@vynk/shared';
+import { getIo } from '../../infrastructure/socket.js';
+import { areBlocked } from '../blocks/routes.js';
+import { strictLimiter } from '../../middleware/rateLimit.js';
 
 export const callsRouter: Router = Router();
+
+// Direct call to a specific user profile — creates a session and rings the callee
+callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res: Response) => {
+  const { userId } = z.object({ userId: z.string().uuid() }).parse(req.body);
+  if (userId === req.userId) throw new HttpError(400, 'CANNOT_CALL_SELF', 'Cannot call yourself');
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { profile: { select: { username: true, displayName: true, avatarUrl: true } }, preferences: true },
+  });
+  if (!target || target.status !== 'ACTIVE' || !target.preferences?.socialEnabled) {
+    throw new HttpError(404, 'USER_NOT_AVAILABLE', 'User not available for calls');
+  }
+  if (await areBlocked(req.userId!, userId)) {
+    throw new HttpError(403, 'BLOCKED', 'Cannot call this user');
+  }
+
+  // One pending direct session per pair — reuse if it exists and is still joinable
+  const existing = await prisma.session.findFirst({
+    where: {
+      type: 'SOCIAL',
+      status: 'PENDING',
+      createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) },
+      AND: [
+        { participants: { some: { userId: req.userId! } } },
+        { participants: { some: { userId } } },
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  let session;
+  if (existing) {
+    session = existing;
+  } else {
+    const roomName = `direct_${req.userId!.slice(0, 8)}_${userId.slice(0, 8)}_${Date.now()}`;
+    session = await prisma.session.create({
+      data: {
+        type: 'SOCIAL',
+        roomName,
+        status: 'PENDING',
+        participants: { create: [{ userId: req.userId! }, { userId }] },
+      },
+    });
+  }
+
+  const caller = await prisma.user.findUnique({ where: { id: req.userId }, include: { profile: true } });
+  getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_INCOMING, {
+    sessionId: session.id,
+    roomName: session.roomName,
+    caller: {
+      id: caller?.id,
+      displayName: caller?.profile?.displayName,
+      username: caller?.profile?.username,
+      avatarUrl: caller?.profile?.avatarUrl,
+    },
+  });
+
+  res.status(201).json({ sessionId: session.id, roomName: session.roomName });
+});
 
 // Get LiveKit credentials + token for an authorized session
 callsRouter.post('/:sessionId/token', requireAuth, async (req: Request, res: Response) => {

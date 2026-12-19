@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server as SocketServer } from 'socket.io';
 import { env } from '../config/env.js';
+import { allowedOrigin } from '../config/cors.js';
 import { prisma } from './prisma.js';
 import { redis } from './redis.js';
 import { SOCKET_EVENTS } from '@vynk/shared';
@@ -32,7 +33,7 @@ async function authenticateSocket(socket: Socket, next: (err?: Error) => void) {
 
 export function initSocket(httpServer: HttpServer): SocketServer {
   io = new SocketServer(httpServer, {
-    cors: { origin: env.WEB_ORIGIN, credentials: true },
+    cors: { origin: allowedOrigin, credentials: true },
   });
 
   io.use(authenticateSocket);
