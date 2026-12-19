@@ -78,6 +78,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   const [copied, setCopied] = useState(false);
   const videoEls = useRef(new Map<string, HTMLVideoElement>());
   const audioEls = useRef(new Map<string, HTMLAudioElement>());
+  const localVideoEl = useRef<HTMLVideoElement | null>(null);
   const endedRef = useRef(false);
 
   const syncParticipants = useCallback((room: Room) => {
@@ -97,22 +98,9 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       });
     });
     setRemotes(list);
-    // attach tracks to tile elements
-    requestAnimationFrame(() => {
-      room.remoteParticipants.forEach((p) => {
-        p.trackPublications.forEach((pub) => {
-          const track = pub.track;
-          if (!track) return;
-          if (track.kind === Track.Kind.Video) {
-            const el = videoEls.current.get(p.sid);
-            if (el && el.srcObject !== track.mediaStream) track.attach(el);
-          } else if (track.kind === Track.Kind.Audio) {
-            const el = audioEls.current.get(p.sid);
-            if (el && el.srcObject !== track.mediaStream) track.attach(el);
-          }
-        });
-      });
-    });
+    // Local camera may publish after the tile mounted — attach whenever we sync
+    const localCam = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+    if (localCam && localVideoEl.current) localCam.attach(localVideoEl.current);
   }, []);
 
   useEffect(() => {
@@ -235,8 +223,9 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
             micOn={local.micOn}
             camOn={local.camOn}
             videoRef={(el) => {
+              localVideoEl.current = el;
               const track = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-              if (el && track && track.mediaStream) track.attach(el);
+              if (el && track) track.attach(el);
             }}
           />
         </div>
@@ -249,8 +238,22 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
               camOn={r.camOn}
               speaking={r.speaking}
               isCreator={r.name === "You" ? isCreator : undefined}
-              videoRef={(el) => { if (el) videoEls.current.set(r.sid, el); }}
-              audioRef={(el) => { if (el) audioEls.current.set(r.sid, el); }}
+              videoRef={(el) => {
+                if (!el) { videoEls.current.delete(r.sid); return; }
+                videoEls.current.set(r.sid, el);
+                const p = roomRef.current?.remoteParticipants.get(r.userId);
+                p?.trackPublications.forEach((pub) => {
+                  if (pub.kind === Track.Kind.Video && pub.track) pub.track.attach(el);
+                });
+              }}
+              audioRef={(el) => {
+                if (!el) { audioEls.current.delete(r.sid); return; }
+                audioEls.current.set(r.sid, el);
+                const p = roomRef.current?.remoteParticipants.get(r.userId);
+                p?.trackPublications.forEach((pub) => {
+                  if (pub.kind === Track.Kind.Audio && pub.track) pub.track.attach(el);
+                });
+              }}
               onKick={isCreator ? () => void kick(r.userId) : undefined}
             />
           </div>

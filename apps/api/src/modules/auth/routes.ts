@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema } from '@vynk/validation';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema, matchingPreferencesSchema } from '@vynk/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { authLimiter } from '../../middleware/rateLimit.js';
 import { requireAuth, setAuthCookies, clearAuthCookies, getRefreshCookie, signAccessToken, signRefreshToken } from '../../middleware/auth.js';
@@ -34,6 +34,11 @@ authRouter.post('/google', authLimiter, validateBody(googleAuthSchema), async (r
   const refresh = signRefreshToken(user.id, record.id);
   setAuthCookies(res, access, refresh);
   res.json({ user: svc.publicUser(user) });
+});
+
+authRouter.patch('/matching-preferences', requireAuth, validateBody(matchingPreferencesSchema), async (req: Request, res: Response) => {
+  const user = await svc.updateMatchingPreferences(req.userId!, req.body);
+  res.json({ user });
 });
 
 authRouter.post('/onboarding', requireAuth, validateBody(onboardingSchema), async (req: Request, res: Response) => {

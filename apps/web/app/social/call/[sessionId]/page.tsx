@@ -35,7 +35,7 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
 
   // Server-side events as backup to LiveKit's own disconnect detection
   useEffect(() => {
-    const onEnded = () => { setLeaving(true); setTimeout(() => router.replace("/social/match"), 1500); };
+    const onEnded = () => { setLeaving(true); setTimeout(() => router.replace("/social"), 1500); };
     const onRejected = () => { setLeaving(true); setTimeout(() => router.replace("/social"), 1500); };
     const onNext = () => router.replace("/social/match");
     socket?.on(SOCKET_EVENTS.CALL_ENDED, onEnded);

@@ -54,6 +54,12 @@ export const onboardingSchema = z.object({
   age: z.number().int().min(18, "You must be at least 18").max(120),
 });
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
+
+export const matchingPreferencesSchema = z.object({
+  gender: z.enum(GENDERS),
+  interestedIn: z.array(z.enum(GENDERS)).min(1).max(2),
+});
+export type MatchingPreferencesInput = z.infer<typeof matchingPreferencesSchema>;
 export const resetPasswordSchema = z.object({
   token: z.string().min(10),
   password: z.string().min(8).max(128),

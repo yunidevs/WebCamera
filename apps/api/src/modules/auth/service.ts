@@ -5,7 +5,7 @@ import { prisma } from '../../infrastructure/prisma.js';
 import { mailer } from '../../infrastructure/mailer.js';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
-import type { RegisterInput, OnboardingInput } from '@vynk/validation';
+import type { RegisterInput, OnboardingInput, MatchingPreferencesInput } from '@vynk/validation';
 import type { Role } from '@vynk/types';
 
 const BCRYPT_ROUNDS = 12;
@@ -196,6 +196,15 @@ export async function googleLogin(credential: string) {
 }
 
 // ---------- Onboarding ----------
+
+export async function updateMatchingPreferences(userId: string, input: MatchingPreferencesInput) {
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { gender: input.gender, interestedIn: input.interestedIn },
+    include: { profile: true, preferences: true, verification: true },
+  });
+  return publicUser(user);
+}
 
 export async function completeOnboarding(userId: string, input: OnboardingInput) {
   const user = await prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });

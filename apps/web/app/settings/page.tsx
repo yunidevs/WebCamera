@@ -25,6 +25,8 @@ function SettingsInner() {
   const [languages, setLanguages] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [socialEnabled, setSocialEnabled] = useState(true);
+  const [gender, setGender] = useState("MALE");
+  const [interestedIn, setInterestedIn] = useState<string[]>(["FEMALE"]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarPick, setAvatarPick] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -38,6 +40,8 @@ function SettingsInner() {
       setDisplayName(p.displayName ?? ""); setUsername(p.username ?? ""); setBio(p.bio ?? ""); setCountry(p.country ?? "");
       setLanguages((p.languages ?? []).join(", ")); setIsPublic(p.isPublic ?? true);
       setAvatarUrl(p.avatarUrl ?? null);
+      if (user?.gender) setGender(user.gender);
+      if (user?.interestedIn?.length) setInterestedIn(user.interestedIn);
     }).catch(() => {});
     api.get<{ preferences: { socialEnabled: boolean } }>("/profiles/preferences").then((d) => {
       setSocialEnabled(d.preferences?.socialEnabled ?? true);
@@ -91,6 +95,7 @@ function SettingsInner() {
         isPublic,
       });
       await api.patch("/profiles/preferences", { socialEnabled });
+      await api.patch("/auth/matching-preferences", { gender, interestedIn });
       setMsg("Saved.");
       await fetchMe();
     } catch (e) {
@@ -170,6 +175,28 @@ function SettingsInner() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Country"><Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
               <Field label="Languages"><Input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="I am">
+                <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-2.5">
+                  <option value="MALE">Man</option>
+                  <option value="FEMALE">Woman</option>
+                </select>
+              </Field>
+              <Field label="I want to meet">
+                <div className="flex gap-2">
+                  {(["MALE", "FEMALE"] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setInterestedIn((prev) => prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g])}
+                      className={`flex-1 rounded-xl border px-3 py-2.5 text-sm transition ${interestedIn.includes(g) ? "border-primary-light bg-primary/20 text-text" : "border-border text-text-dim hover:text-text"}`}
+                    >
+                      {g === "MALE" ? "Men" : "Women"}
+                    </button>
+                  ))}
+                </div>
+              </Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> Public profile — visible in Discover</label>
             <Button onClick={() => void saveProfile()}>Save changes</Button>

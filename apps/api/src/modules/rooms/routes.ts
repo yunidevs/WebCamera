@@ -66,7 +66,7 @@ roomsRouter.post('/', requireAuth, strictLimiter, async (req: Request, res: Resp
   res.status(201).json({ room: roomJson(session, req.userId!) });
 });
 
-// List active group rooms
+// List active group rooms — lazily ends rooms whose participants all left
 roomsRouter.get('/', requireAuth, async (_req: Request, res: Response) => {
   const rooms = await prisma.session.findMany({
     where: { type: 'GROUP', status: 'ACTIVE' },
@@ -74,7 +74,17 @@ roomsRouter.get('/', requireAuth, async (_req: Request, res: Response) => {
     orderBy: { createdAt: 'desc' },
     take: 30,
   });
-  res.json({ items: rooms.map((r) => roomJson(r, _req.userId!)) });
+  const live = rooms.filter((r) => r.participants.some((p) => !p.leftAt));
+  // Sweep empty rooms so the list only shows truly active ones
+  const empty = rooms.filter((r) => !r.participants.some((p) => !p.leftAt));
+  if (empty.length) {
+    await prisma.session.updateMany({
+      where: { id: { in: empty.map((r) => r.id) } },
+      data: { status: 'ENDED', endedAt: new Date() },
+    });
+    for (const r of empty) void deleteRoom(r.roomName);
+  }
+  res.json({ items: live.map((r) => roomJson(r, _req.userId!)) });
 });
 
 // Join by invite code (also accepts the raw code or full path fragment)
