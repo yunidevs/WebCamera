@@ -47,6 +47,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
   const router = useRouter();
   const setUser = useAuth((s) => s.setUser);
   const btnRef = useRef<HTMLDivElement>(null);
+  const submittingRef = useRef(false);
   const [state, setState] = useState<"loading" | "ready" | "unconfigured" | "error">("loading");
 
   useEffect(() => {
@@ -62,6 +63,8 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
         window.google.accounts.id.initialize({
           client_id: CLIENT_ID,
           callback: async (resp) => {
+            if (submittingRef.current) return; // guard against duplicate credential callbacks
+            submittingRef.current = true;
             setState("loading");
             try {
               const { user } = await api.post<{ user: Parameters<typeof setUser>[0] }>(
@@ -75,6 +78,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
                 router.replace("/social");
               }
             } catch (e) {
+              submittingRef.current = false;
               setState("ready");
               onError?.(e instanceof Error ? e.message : "Google sign-in failed");
             }

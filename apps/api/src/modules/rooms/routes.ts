@@ -1,0 +1,183 @@
+import { Router } from 'express';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
+import { requireAuth } from '../../middleware/auth.js';
+import { prisma } from '../../infrastructure/prisma.js';
+import { deleteRoom } from '../../infrastructure/livekit.js';
+import { getIo } from '../../infrastructure/socket.js';
+import { HttpError } from '../../middleware/error.js';
+import { strictLimiter } from '../../middleware/rateLimit.js';
+
+export const roomsRouter: Router = Router();
+const MAX_PARTICIPANTS = 8;
+const inviteCode = () => randomBytes(4).toString('hex').toUpperCase(); // 8 chars
+
+const participantInclude = { include: { user: { select: { id: true, profile: { select: { username: true, displayName: true, avatarUrl: true } } } } } } as const;
+
+function roomJson(s: { id: string; name: string | null; inviteCode: string | null; creatorId: string | null; maxParticipants: number; status: string; createdAt: Date; participants: { userId: string; joinedAt: Date; leftAt: Date | null; user: { id: string; profile: { username: string | null; displayName: string | null; avatarUrl: string | null } | null } }[] }, meId: string) {
+  const active = s.participants.filter((p) => !p.leftAt);
+  return {
+    id: s.id,
+    name: s.name,
+    inviteCode: s.inviteCode,
+    inviteUrl: s.inviteCode ? `/rooms/join/${s.inviteCode}` : null,
+    creatorId: s.creatorId,
+    isCreator: s.creatorId === meId,
+    isMember: active.some((p) => p.userId === meId),
+    maxParticipants: s.maxParticipants,
+    status: s.status,
+    createdAt: s.createdAt,
+    participants: active.map((p) => ({
+      userId: p.userId,
+      username: p.user.profile?.username,
+      displayName: p.user.profile?.displayName,
+      avatarUrl: p.user.profile?.avatarUrl,
+      isSelf: p.userId === meId,
+      joinedAt: p.joinedAt,
+    })),
+    participantCount: active.length,
+  };
+}
+
+// Create a group room — creator joins automatically
+roomsRouter.post('/', requireAuth, strictLimiter, async (req: Request, res: Response) => {
+  const { name } = z.object({ name: z.string().max(60).optional() }).parse(req.body ?? {});
+  const me = await prisma.user.findUnique({ where: { id: req.userId! }, select: { onboardingCompleted: true, age: true, profile: { select: { displayName: true } } } });
+  if (!me?.onboardingCompleted || (me.age ?? 0) < 18) {
+    throw new HttpError(403, 'ONBOARDING_REQUIRED', 'Complete onboarding before creating rooms');
+  }
+  const code = inviteCode();
+  const roomName = `group_${code.toLowerCase()}`;
+  const session = await prisma.session.create({
+    data: {
+      type: 'GROUP',
+      roomName,
+      name: name?.trim() || null,
+      inviteCode: code,
+      creatorId: req.userId!,
+      maxParticipants: MAX_PARTICIPANTS,
+      status: 'ACTIVE',
+      startedAt: new Date(),
+      participants: { create: [{ userId: req.userId! }] },
+    },
+    include: { participants: participantInclude },
+  });
+  res.status(201).json({ room: roomJson(session, req.userId!) });
+});
+
+// List active group rooms
+roomsRouter.get('/', requireAuth, async (_req: Request, res: Response) => {
+  const rooms = await prisma.session.findMany({
+    where: { type: 'GROUP', status: 'ACTIVE' },
+    include: { participants: participantInclude },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+  });
+  res.json({ items: rooms.map((r) => roomJson(r, _req.userId!)) });
+});
+
+// Join by invite code (also accepts the raw code or full path fragment)
+roomsRouter.post('/join', requireAuth, strictLimiter, async (req: Request, res: Response) => {
+  const { code } = z.object({ code: z.string().min(4).max(20) }).parse(req.body);
+  const normalized = code.trim().toUpperCase().replace(/^\/ROOMS\/JOIN\//, '');
+  const session = await prisma.session.findUnique({
+    where: { inviteCode: normalized },
+    include: { participants: participantInclude },
+  });
+  if (!session || session.type !== 'GROUP' || session.status !== 'ACTIVE') {
+    throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found or already ended');
+  }
+  const active = session.participants.filter((p) => !p.leftAt);
+  const existing = active.find((p) => p.userId === req.userId);
+  if (existing) {
+    return res.json({ room: roomJson(session, req.userId!) }); // idempotent rejoin
+  }
+  if (active.length >= session.maxParticipants) {
+    throw new HttpError(409, 'ROOM_FULL', `Room is full (${session.maxParticipants} max participants)`);
+  }
+  // Rejoin after leaving: revive the existing participant row instead of
+  // creating a duplicate (sessionId+userId is unique).
+  const prior = session.participants.find((p) => p.userId === req.userId);
+  const updated = prior?.leftAt
+    ? await prisma.session.update({
+        where: { id: session.id },
+        data: { participants: { update: { where: { id: prior.id }, data: { leftAt: null } } } },
+        include: { participants: participantInclude },
+      })
+    : await prisma.session.update({
+        where: { id: session.id },
+        data: { participants: { create: [{ userId: req.userId! }] } },
+        include: { participants: participantInclude },
+      });
+  getIo()?.to(`session:${session.id}`).emit('room:participant-joined', { userId: req.userId });
+  res.status(201).json({ room: roomJson(updated, req.userId!) });
+});
+
+roomsRouter.get('/:id', requireAuth, async (req: Request, res: Response) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const session = await prisma.session.findUnique({
+    where: { id },
+    include: { participants: participantInclude },
+  });
+  if (!session || session.type !== 'GROUP') throw new HttpError(404, 'NOT_FOUND', 'Room not found');
+  const isMember = session.participants.some((p) => p.userId === req.userId && !p.leftAt);
+  const isCreator = session.creatorId === req.userId;
+  if (!isMember && !isCreator && session.status === 'ACTIVE') {
+    // Non-members can preview name/count but not participant details
+    return res.json({ room: { id: session.id, name: session.name, status: session.status, participantCount: session.participants.filter((p) => !p.leftAt).length, canJoin: session.participants.filter((p) => !p.leftAt).length < session.maxParticipants } });
+  }
+  res.json({ room: roomJson(session, req.userId!) });
+});
+
+// Leave (or kick if creator)
+roomsRouter.post('/:id/leave', requireAuth, async (req: Request, res: Response) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const { kickUserId } = z.object({ kickUserId: z.string().uuid().optional() }).parse(req.body ?? {});
+  const session = await prisma.session.findUnique({ where: { id }, include: { participants: { include: { user: { select: { id: true } } } } } });
+  if (!session || session.type !== 'GROUP') throw new HttpError(404, 'NOT_FOUND', 'Room not found');
+  const targetId = kickUserId ?? req.userId!;
+  const isCreator = session.creatorId === req.userId;
+  if (kickUserId && !isCreator) throw new HttpError(403, 'FORBIDDEN', 'Only the creator can kick');
+  if (!kickUserId && !session.participants.some((p) => p.userId === req.userId && !p.leftAt) && !isCreator) {
+    throw new HttpError(403, 'FORBIDDEN', 'Not a participant');
+  }
+  await prisma.sessionParticipant.updateMany({
+    where: { sessionId: id, userId: targetId, leftAt: null },
+    data: { leftAt: new Date() },
+  });
+  getIo()?.to(`session:${id}`).emit('room:participant-left', { userId: targetId, kicked: !!kickUserId });
+  const remaining = await prisma.sessionParticipant.count({ where: { sessionId: id, leftAt: null } });
+  if (remaining === 0) {
+    await prisma.session.update({ where: { id }, data: { status: 'ENDED', endedAt: new Date() } });
+    await deleteRoom(session.roomName);
+    getIo()?.to(`session:${id}`).emit('room:ended', { sessionId: id });
+  } else if (isCreator && !kickUserId && session.creatorId === req.userId) {
+    // Creator left voluntarily: transfer ownership to earliest remaining participant
+    const next = await prisma.sessionParticipant.findFirst({
+      where: { sessionId: id, leftAt: null },
+      orderBy: { joinedAt: 'asc' },
+      select: { userId: true },
+    });
+    if (next) {
+      await prisma.session.update({ where: { id }, data: { creatorId: next.userId } });
+      getIo()?.to(`session:${id}`).emit('room:creator-changed', { creatorId: next.userId });
+    }
+  }
+  res.json({ ok: true });
+});
+
+// End room — creator only
+roomsRouter.post('/:id/end', requireAuth, async (req: Request, res: Response) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const session = await prisma.session.findUnique({ where: { id } });
+  if (!session || session.type !== 'GROUP') throw new HttpError(404, 'NOT_FOUND', 'Room not found');
+  if (session.creatorId !== req.userId) throw new HttpError(403, 'FORBIDDEN', 'Only the creator can end the room');
+  await prisma.$transaction(async (tx) => {
+    await tx.sessionParticipant.updateMany({ where: { sessionId: id, leftAt: null }, data: { leftAt: new Date() } });
+    await tx.session.update({ where: { id }, data: { status: 'ENDED', endedAt: new Date() } });
+  });
+  await deleteRoom(session.roomName);
+  getIo()?.to(`session:${id}`).emit('room:ended', { sessionId: id });
+  res.json({ ok: true });
+});

@@ -65,7 +65,7 @@ export const profileUpdateSchema = z.object({
   bio: z.string().max(500).optional(),
   country: z.string().length(2).optional(), // ISO 3166-1 alpha-2
   languages: z.array(z.string().min(2).max(10)).max(10).optional(),
-  avatarUrl: z.string().url().max(500).optional().or(z.literal("")),
+  avatarUrl: z.string().max(500).refine((v) => v === "" || z.string().url().safeParse(v).success || v.startsWith("/"), "Invalid avatar URL").optional(),
   isPublic: z.boolean().optional(),
 });
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

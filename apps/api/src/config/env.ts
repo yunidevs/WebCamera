@@ -24,6 +24,9 @@ const envSchema = z.object({
   RATE_LIMIT_AUTH: z.coerce.number().int().positive().optional(),
   RATE_LIMIT_API: z.coerce.number().int().positive().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(), // Google OAuth web client ID (audience check)
+  // Dev-only escape hatch for automated tests — must NEVER be enabled in production.
+  // Allows POST /auth/google with credential "devmock:<email>[:<name>]".
+  AUTH_DEV_MOCK_GOOGLE: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

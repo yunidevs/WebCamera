@@ -181,8 +181,12 @@ model AvailabilitySlot {
 
 model Session {
   id          String        @id @default(uuid()) @db.Uuid
-  type        String        @default("SOCIAL") // SOCIAL | PRIVATE
+  type        String        @default("SOCIAL") // SOCIAL | PRIVATE | GROUP
   roomName    String        @unique
+  name        String?
+  inviteCode  String?       @unique
+  creatorId   String?       @db.Uuid
+  maxParticipants Int       @default(8)
   status      SessionStatus @default(PENDING)
   startedAt   DateTime?
   endedAt     DateTime?

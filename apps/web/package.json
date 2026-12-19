@@ -17,6 +17,7 @@
     "@vynk/types": "workspace:*",
     "@vynk/validation": "workspace:*",
     "livekit-client": "^2.9.0",
+    "lucide-react": "^1.94.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

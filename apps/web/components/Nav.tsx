@@ -6,9 +6,9 @@ import { Button } from "./ui";
 import { IncomingCall } from "./IncomingCall";
 
 const links = [
-  { href: "/social", label: "Social" },
-  { href: "/private", label: "Private" },
-  { href: "/wallet", label: "Wallet" },
+  { href: "/social", label: "Discover" },
+  { href: "/social/match", label: "Match" },
+  { href: "/rooms", label: "Rooms" },
   { href: "/settings", label: "Settings" },
 ];
 

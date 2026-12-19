@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { prisma } from '../../infrastructure/prisma.js';
 import { mailer } from '../../infrastructure/mailer.js';
 import { env } from '../../config/env.js';
@@ -82,23 +83,54 @@ interface GoogleIdentity {
   picture?: string;
 }
 
+const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
+
+// Dev-only mock for automated tests: credential "devmock:<email>[:<name>]".
+// Hard-gated on non-production + explicit env flag — never active in prod.
+function devMockIdentity(credential: string): GoogleIdentity | null {
+  if (env.NODE_ENV === 'production' || env.AUTH_DEV_MOCK_GOOGLE !== 'true') return null;
+  if (!credential.startsWith('devmock:')) return null;
+  const [, email, name] = credential.split(':');
+  if (!email || !email.includes('@')) return null;
+  return {
+    sub: `devmock-${email.toLowerCase()}`,
+    email: email.toLowerCase(),
+    name: name || email.split('@')[0],
+    picture: undefined,
+  };
+}
+
 async function verifyGoogleIdToken(credential: string): Promise<GoogleIdentity> {
+  const mocked = devMockIdentity(credential);
+  if (mocked) return mocked;
+
   if (!env.GOOGLE_CLIENT_ID) {
     throw new HttpError(503, 'OAUTH_NOT_CONFIGURED', 'Google sign-in is not configured');
   }
-  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
-  if (!res.ok) throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Google sign-in failed');
-  const payload = (await res.json()) as {
-    aud?: string; sub?: string; email?: string; email_verified?: string | boolean;
-    name?: string; picture?: string;
-  };
-  if (payload.aud !== env.GOOGLE_CLIENT_ID || !payload.sub || !payload.email) {
+  // verifyIdToken validates the JWT signature against Google's JWKS, plus
+  // issuer, audience and expiration — no client-side trust.
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: env.GOOGLE_CLIENT_ID,
+    });
+    payload = ticket.getPayload();
+  } catch {
     throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Google sign-in failed');
   }
-  if (payload.email_verified !== true && payload.email_verified !== 'true') {
+  if (!payload?.sub || !payload.email) {
+    throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Google sign-in failed');
+  }
+  if (payload.email_verified !== true) {
     throw new HttpError(403, 'EMAIL_NOT_VERIFIED', 'Google email is not verified');
   }
-  return { sub: payload.sub, email: payload.email.toLowerCase(), name: payload.name, picture: payload.picture };
+  return {
+    sub: payload.sub,
+    email: payload.email.toLowerCase(),
+    name: payload.name,
+    picture: payload.picture,
+  };
 }
 
 async function uniqueUsername(base: string): Promise<string> {
@@ -119,11 +151,16 @@ export async function googleLogin(credential: string) {
   if (!user) {
     user = await prisma.user.findUnique({ where: { email } });
     if (user) {
-      // Link the Google identity to the existing account
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { googleId: identity.sub },
-      });
+      // Link the Google identity — but never overwrite an existing different link
+      if (user.googleId && user.googleId !== identity.sub) {
+        throw new HttpError(409, 'GOOGLE_ACCOUNT_CONFLICT', 'This email is already linked to a different Google account');
+      }
+      if (!user.googleId) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { googleId: identity.sub },
+        });
+      }
     }
   }
   if (!user) {
@@ -213,7 +250,13 @@ export async function verifyRefreshToken(raw: string) {
     where: { tokenHash: hashToken(raw) },
     include: { user: { select: { id: true, role: true, status: true } } },
   });
-  if (!record || record.revokedAt || record.expiresAt < new Date() || record.user.status !== 'ACTIVE') {
+  // Refresh tokens rotate on use. Allow a short reuse window so concurrent
+  // refreshes (multiple tabs / parallel 401s) don't log the user out — the
+  // presented token stays valid briefly after rotation.
+  const REUSE_WINDOW_MS = 20_000;
+  const recentlyRotated =
+    !!record?.revokedAt && Date.now() - record.revokedAt.getTime() < REUSE_WINDOW_MS;
+  if (!record || record.expiresAt < new Date() || record.user.status !== 'ACTIVE' || (record.revokedAt && !recentlyRotated)) {
     return null;
   }
   return record;

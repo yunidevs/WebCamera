@@ -1,6 +1,8 @@
 import 'express-async-errors';
 import express from 'express';
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -17,6 +19,7 @@ import { profilesRouter } from './modules/profiles/routes.js';
 import { blocksRouter } from './modules/blocks/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
 import { callsRouter } from './modules/calls/routes.js';
+import { roomsRouter } from './modules/rooms/routes.js';
 import { walletRouter } from './modules/wallets/routes.js';
 import { paymentsRouter } from './modules/payments/routes.js';
 import { verificationRouter } from './modules/verification/routes.js';
@@ -34,6 +37,10 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use(apiLimiter);
 
+// User-uploaded avatars (POST /profiles/avatar writes here)
+const uploadsRoot = fileURLToPath(new URL('../uploads', import.meta.url));
+app.use('/uploads', express.static(uploadsRoot, { maxAge: '7d', immutable: true }));
+
 app.get('/api/health', async (_req, res) => {
   const [db, cache] = await Promise.all([
     prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
@@ -48,6 +55,7 @@ v1.use('/profiles', profilesRouter);
 v1.use('/blocks', blocksRouter);
 v1.use('/reports', reportsRouter);
 v1.use('/calls', callsRouter);
+v1.use('/rooms', roomsRouter);
 v1.use('/wallet', walletRouter);
 v1.use('/payments', paymentsRouter);
 v1.use('/verification', verificationRouter);

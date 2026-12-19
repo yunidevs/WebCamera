@@ -6,6 +6,7 @@ import { prisma } from './prisma.js';
 import { redis } from './redis.js';
 import { SOCKET_EVENTS } from '@vynk/shared';
 import { areBlocked } from '../modules/blocks/routes.js';
+import { markOnline, markOffline, setInCall } from './presence.js';
 import jwt from 'jsonwebtoken';
 import { getAccessCookie } from '../middleware/auth.js';
 import type { Socket } from 'socket.io';
@@ -42,10 +43,13 @@ export function initSocket(httpServer: HttpServer): SocketServer {
   io.on('connection', (socket) => {
     const user = socket.data.user as { id: string; profile?: { displayName?: string } };
     socket.join(`user:${user.id}`);
+    void markOnline(user.id, socket.id);
 
     socket.on('disconnect', () => {
       // Remove from matching queue so we never pair a ghost
       void (async () => {
+        await markOffline(user.id, socket.id);
+        await setInCall(user.id, false);
         await redis.srem('matching:queue', user.id);
         await redis.del(`matchmeta:${user.id}`);
       })();
@@ -178,20 +182,28 @@ async function tryMatchInner(server: SocketServer) {
     });
     if (eligible.length < 2) continue;
 
-    // Find the first mutually compatible, unblocked pair
-    for (let i = 0; i < eligible.length; i++) {
-      for (let j = i + 1; j < eligible.length; j++) {
-        const aId = eligible[i]!;
-        const bId = eligible[j]!;
+    // Random pairing among eligible searchers: mutually compatible pairs are
+    // preferred, but any unblocked pair matches as fallback — searching users
+    // must always connect when someone else is searching.
+    const shuffled = [...eligible].sort(() => Math.random() - 0.5);
+    let fallback: { aId: string; bId: string; a: MatchCandidate; b: MatchCandidate } | null = null;
+    for (let i = 0; i < shuffled.length; i++) {
+      for (let j = i + 1; j < shuffled.length; j++) {
+        const aId = shuffled[i]!;
+        const bId = shuffled[j]!;
+        if (await areBlocked(aId, bId)) continue;
         const a = byId.get(aId)!;
         const b = byId.get(bId)!;
-        if (!isCompatible(a, b)) continue;
-        if (await areBlocked(aId, bId)) continue;
-        await createMatch(server, aId, bId, a, b);
-        return;
+        if (isCompatible(a, b)) {
+          await createMatch(server, aId, bId, a, b);
+          return;
+        }
+        fallback ??= { aId, bId, a, b };
       }
     }
-    // No compatible pair right now — wait for more users to join
+    if (fallback) {
+      await createMatch(server, fallback.aId, fallback.bId, fallback.a, fallback.b);
+    }
     return;
   }
 }
@@ -256,6 +268,7 @@ function registerCallHandlers(server: SocketServer) {
       // re-matching while already in a session (e.g. StrictMode re-join)
       await redis.srem('matching:queue', user.id);
       await redis.del(`matchmeta:${user.id}`);
+      void setInCall(user.id, true);
       await socket.join(`session:${payload.sessionId}`);
       const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
       if (session && session.status === 'PENDING') {
@@ -271,6 +284,7 @@ function registerCallHandlers(server: SocketServer) {
 
     socket.on('call:end', async (payload: { sessionId: string }) => {
       const user = socket.data.user as { id: string };
+      void setInCall(user.id, false);
       const participant = await prisma.sessionParticipant.findFirst({
         where: { sessionId: payload.sessionId, userId: user.id },
       });

@@ -1,14 +1,60 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import multer from 'multer';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { profileUpdateSchema, preferencesSchema, paginationSchema } from '@vynk/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
+import { getPresence } from '../../infrastructure/presence.js';
 import { HttpError } from '../../middleware/error.js';
 
 export const profilesRouter: Router = Router();
 const uuidParam = z.object({ id: z.string().uuid() });
+
+// ---------- avatar uploads ----------
+const uploadsDir = fileURLToPath(new URL('../../../uploads/avatars', import.meta.url));
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+const AVATAR_MIME: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (AVATAR_MIME[file.mimetype]) cb(null, true);
+    else cb(new HttpError(400, 'INVALID_FILE_TYPE', 'Only JPG, PNG or WebP images are allowed'));
+  },
+});
+
+profilesRouter.post('/avatar', requireAuth, avatarUpload.single('avatar'), async (req: Request, res: Response) => {
+  const file = req.file;
+  if (!file) throw new HttpError(400, 'NO_FILE', 'No image uploaded');
+  const ext = AVATAR_MIME[file.mimetype]!;
+  const name = `${req.userId}-${randomUUID()}${ext}`;
+  await fs.promises.writeFile(path.join(uploadsDir, name), file.buffer);
+
+  // Remove previous uploaded file (presets like /avatars/*.svg are kept)
+  const previous = await prisma.profile.findUnique({
+    where: { userId: req.userId! },
+    select: { avatarUrl: true },
+  });
+  if (previous?.avatarUrl?.startsWith('/uploads/')) {
+    void fs.promises.unlink(path.join(uploadsDir, path.basename(previous.avatarUrl))).catch(() => {});
+  }
+
+  const avatarUrl = `/uploads/avatars/${name}`;
+  await prisma.profile.update({ where: { userId: req.userId! }, data: { avatarUrl } });
+  res.json({ avatarUrl });
+});
 
 // Public profile view — never leaks private data
 function publicProfile(p: {
@@ -65,13 +111,25 @@ profilesRouter.get('/', requireAuth, validateQuery(paginationSchema), async (req
       where,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { user: { select: { id: true, role: true } } },
+      include: { user: { select: { id: true, role: true, age: true, gender: true } } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.profile.count({ where }),
   ]);
+  const presence = await getPresence(items.map((p) => p.user.id));
   res.json({
-    items: items.map((p) => ({ ...publicProfile(p), userId: p.user.id, role: p.user.role })),
+    items: items.map((p) => {
+      const pres = presence.get(p.user.id) ?? { online: false, inCall: false };
+      return {
+        ...publicProfile(p),
+        userId: p.user.id,
+        role: p.user.role,
+        age: p.user.age,
+        gender: p.user.gender,
+        online: pres.online,
+        inCall: pres.inCall,
+      };
+    }),
     total, page, pageSize,
   });
 });
@@ -81,13 +139,26 @@ profilesRouter.get('/:id', requireAuth, async (req: Request, res: Response) => {
   const profile = await prisma.profile.findUnique({
     where: { userId: id },
     include: {
-      user: { select: { id: true, role: true, status: true, createdAt: true, verification: { select: { status: true, ageVerified: true } } } },
+      user: { select: { id: true, role: true, status: true, createdAt: true, age: true, gender: true, verification: { select: { status: true, ageVerified: true } } } },
     },
   });
   if (!profile || !profile.isPublic || profile.user.status !== 'ACTIVE') {
     throw new HttpError(404, 'NOT_FOUND', 'Profile not found');
   }
-  res.json({ profile: { ...publicProfile(profile), userId: profile.userId, role: profile.user.role, memberSince: profile.user.createdAt, verification: profile.user.verification } });
+  const pres = (await getPresence([id])).get(id) ?? { online: false, inCall: false };
+  res.json({
+    profile: {
+      ...publicProfile(profile),
+      userId: profile.userId,
+      role: profile.user.role,
+      age: profile.user.age,
+      gender: profile.user.gender,
+      online: pres.online,
+      inCall: pres.inCall,
+      memberSince: profile.user.createdAt,
+      verification: profile.user.verification,
+    },
+  });
 });
 
 // Admin: list all users

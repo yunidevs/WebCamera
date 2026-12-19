@@ -1,5 +1,19 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
+let refreshPromise: Promise<boolean> | null = null;
+
+async function doRefresh(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -10,32 +24,36 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, isForm = false): Promise<T> {
   const res = await fetch(`${API_URL}/api/v1${path}`, {
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
+    headers: isForm ? options.headers : { "Content-Type": "application/json", ...(options.headers ?? {}) },
     ...options,
   });
 
   // Auth-flow endpoints must not trigger a refresh loop; everything else (incl. /auth/me)
   // gets one silent refresh + retry so sessions survive access-token expiry.
-  const isAuthFlow = /^\/auth\/(login|register|refresh|logout|forgot|reset)/.test(path);
+  const isAuthFlow = /^\/auth\/(login|register|refresh|logout|forgot|reset|google)/.test(path);
   if (res.status === 401 && !isAuthFlow) {
-    // try refresh once
-    const refreshed = await fetch(`${API_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (refreshed.ok) {
+    // Single-flight: concurrent 401s (e.g. end-of-call burst) share ONE refresh.
+    // Without this, parallel refreshes race the rotating refresh token and the
+    // losers get logged out.
+    refreshPromise ??= doRefresh().finally(() => { refreshPromise = null; });
+    const refreshed = await refreshPromise;
+    if (refreshed) {
       const retry = await fetch(`${API_URL}/api/v1${path}`, {
         credentials: "include",
-        headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
+        headers: isForm ? options.headers : { "Content-Type": "application/json", ...(options.headers ?? {}) },
         ...options,
       });
       if (retry.ok) return retry.json();
       return handleError(retry);
     }
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    // Only hard-redirect on protected app routes — public pages (landing,
+    // login, register…) must be reachable while logged out. AuthGuard handles
+    // soft redirects for protected pages.
+    const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email"];
+    if (typeof window !== "undefined" && !PUBLIC_PATHS.includes(window.location.pathname)) {
       window.location.href = "/login";
     }
     throw new ApiError(401, "UNAUTHORIZED", "Session expired");
@@ -65,4 +83,7 @@ export const api = {
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  /** Multipart upload — do NOT set Content-Type (browser sets the boundary). */
+  upload: <T>(path: string, form: FormData) =>
+    request<T>(path, { method: "POST", body: form }, true),
 };
