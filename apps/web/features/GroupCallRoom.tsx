@@ -261,7 +261,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       ) : duo ? (
         <>
           <div className="absolute inset-0">{remotes[0] && remoteTile(remotes[0])}</div>
-          <div className="absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-3 z-10 aspect-video w-[clamp(104px,32vw,190px)] overflow-hidden rounded-2xl border border-white/25 shadow-2xl md:right-5 md:bottom-32 md:w-56">
+          <div className="absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-3 z-10 aspect-[4/5] w-[clamp(112px,32vw,190px)] overflow-hidden rounded-2xl border border-white/25 shadow-2xl md:right-5 md:bottom-32 md:w-52">
             {localTile}
           </div>
         </>

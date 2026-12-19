@@ -1,9 +1,20 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { GoogleButton } from "@/components/GoogleButton";
+import { useAuth } from "@/stores/auth";
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const user = useAuth((s) => s.user);
+  const loading = useAuth((s) => s.loading);
+
+  useEffect(() => {
+    if (!loading && user) router.replace("/social");
+  }, [user, loading, router]);
+
   return (
     <main className="safe-y relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-5 py-10">
       <div className="pointer-events-none absolute -top-32 h-[420px] w-[620px] rounded-full bg-primary/15 blur-[120px]" />

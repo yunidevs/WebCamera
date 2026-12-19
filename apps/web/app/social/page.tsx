@@ -92,7 +92,7 @@ function SkeletonCard() {
   return <div className="aspect-[3/4] animate-pulse rounded-3xl bg-surface ring-1 ring-white/5" />;
 }
 
-const GRID = "grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
+const GRID = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
 
 export default function SocialHome() {
   const router = useRouter();

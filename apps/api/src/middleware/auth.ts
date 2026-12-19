@@ -50,10 +50,6 @@ export function signAccessToken(userId: string, role: Role): string {
   return jwt.sign({ sub: userId, role }, env.JWT_ACCESS_SECRET, { expiresIn: env.JWT_ACCESS_TTL as unknown as jwt.SignOptions['expiresIn'] });
 }
 
-export function signRefreshToken(userId: string, tokenId: string): string {
-  return jwt.sign({ sub: userId, jti: tokenId }, env.JWT_REFRESH_SECRET, { expiresIn: env.JWT_REFRESH_TTL as unknown as jwt.SignOptions['expiresIn'] });
-}
-
 interface AccessPayload {
   sub: string;
   role: Role;

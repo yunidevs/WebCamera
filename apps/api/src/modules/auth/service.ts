@@ -271,6 +271,13 @@ export async function verifyRefreshToken(raw: string) {
   return record;
 }
 
+export async function inspectRefreshToken(raw: string) {
+  return prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(raw) },
+    select: { id: true, userId: true, revokedAt: true, expiresAt: true },
+  });
+}
+
 export async function revokeRefreshToken(raw: string) {
   await prisma.refreshToken.updateMany({
     where: { tokenHash: hashToken(raw), revokedAt: null },

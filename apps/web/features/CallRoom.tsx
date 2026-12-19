@@ -114,6 +114,9 @@ export function CallRoom({
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [showDevices, setShowDevices] = useState(false);
   const [swapped, setSwapped] = useState(false);
+  const [pipOffset, setPipOffset] = useState({ x: 0, y: 0 });
+  const [pipDragging, setPipDragging] = useState(false);
+  const pipDrag = useRef<{ px: number; py: number; bx: number; by: number; w: number; h: number } | null>(null);
   const endedRef = useRef(false);
 
   const cleanup = useCallback(async () => {
@@ -293,16 +296,50 @@ export function CallRoom({
   // container is fullscreen vs PiP (same technique as WhatsApp).
   const fullscreenCls = "absolute inset-0";
   const pipBaseCls =
-    "absolute z-10 overflow-hidden rounded-2xl border border-white/25 shadow-2xl transition-all duration-300";
+    "absolute z-10 touch-none select-none overflow-hidden rounded-2xl border border-white/25 shadow-2xl transition-all duration-300";
   const pipPos =
-    "right-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] w-[clamp(104px,32vw,190px)] aspect-video md:right-5 md:bottom-32 md:w-56";
+    "right-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] w-[clamp(112px,32vw,190px)] aspect-[4/5] md:right-5 md:bottom-32 md:w-52";
   const remoteCls = swapped ? `${pipBaseCls} ${pipPos}` : fullscreenCls;
   const localCls = swapped ? fullscreenCls : `${pipBaseCls} ${pipPos}`;
+
+  // Drag the PiP anywhere above the control bar (WhatsApp-style repositioning)
+  const onPipPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    pipDrag.current = { px: e.clientX, py: e.clientY, bx: r.x - pipOffset.x, by: r.y - pipOffset.y, w: r.width, h: r.height };
+    setPipDragging(true);
+    el.setPointerCapture(e.pointerId);
+  };
+  const onPipPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = pipDrag.current;
+    if (!d) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const minX = 8;
+    const maxX = Math.max(minX, vw - d.w - 8);
+    const minY = 8;
+    const maxY = Math.max(minY, vh - d.h - 132); // keep clear of the controls
+    const nx = Math.min(Math.max(d.bx + e.clientX - d.px, minX), maxX);
+    const ny = Math.min(Math.max(d.by + e.clientY - d.py, minY), maxY);
+    setPipOffset({ x: nx - d.bx, y: ny - d.by });
+  };
+  const onPipPointerEnd = () => {
+    pipDrag.current = null;
+    setPipDragging(false);
+  };
+  const pipInteraction = {
+    onPointerDown: onPipPointerDown,
+    onPointerMove: onPipPointerMove,
+    onPointerUp: onPipPointerEnd,
+    onPointerCancel: onPipPointerEnd,
+    style: { transform: `translate(${pipOffset.x}px, ${pipOffset.y}px)` },
+  } as const;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
       {/* Remote video — fullscreen unless swapped into the PiP slot */}
-      <div className={remoteCls}>
+      <div className={`${remoteCls} ${swapped && pipDragging ? "transition-none" : ""}`} {...(swapped ? pipInteraction : {})}>
         <video
           ref={remoteVideoRef}
           autoPlay
@@ -315,7 +352,8 @@ export function CallRoom({
 
       {/* Local video — PiP unless swapped to fullscreen (mirrored like WhatsApp) */}
       <div
-        className={`${localCls} ${swapped ? "" : "cursor-pointer"}`}
+        className={`${localCls} ${swapped ? "" : "cursor-grab active:cursor-grabbing"} ${!swapped && pipDragging ? "transition-none" : ""}`}
+        {...(swapped ? {} : pipInteraction)}
         onDoubleClick={() => setSwapped((v) => !v)}
         role={swapped ? undefined : "button"}
         aria-label="Swap cameras"

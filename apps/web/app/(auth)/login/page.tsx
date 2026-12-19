@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -14,8 +14,15 @@ import { Button, Field, Input } from "@/components/ui";
 export default function LoginPage() {
   const router = useRouter();
   const fetchMe = useAuth((s) => s.fetchMe);
+  const user = useAuth((s) => s.user);
+  const sessionLoading = useAuth((s) => s.loading);
   const [error, setError] = useState("");
   const [showLegacy, setShowLegacy] = useState(false);
+
+  // Already authenticated → skip the login screen entirely
+  useEffect(() => {
+    if (!sessionLoading && user) router.replace("/social");
+  }, [user, sessionLoading, router]);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   });
