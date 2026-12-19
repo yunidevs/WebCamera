@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import helmet from 'helmet';
 import cors from 'cors';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { allowedOrigin } from './config/cors.js';
@@ -33,6 +34,12 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: allowedOrigin, credentials: true }));
+// gzip/br for JSON payloads — biggest win on slow mobile links.
+// Skip tiny responses and already-compressed content types.
+app.use(compression({ threshold: 1024, filter: (req, res) => {
+  if (res.getHeader('content-type')?.toString().includes('image/')) return false;
+  return compression.filter(req, res);
+} }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use(apiLimiter);
@@ -50,6 +57,11 @@ app.get('/api/health', async (_req, res) => {
 });
 
 const v1 = express.Router();
+// Ultra-light endpoint for the client's network-quality probe — no DB, no auth.
+v1.get('/ping', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true });
+});
 v1.use('/auth', authRouter);
 v1.use('/profiles', profilesRouter);
 v1.use('/blocks', blocksRouter);

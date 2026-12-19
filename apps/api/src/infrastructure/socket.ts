@@ -259,32 +259,41 @@ async function createMatch(
 function registerCallHandlers(server: SocketServer) {
   server.on('connection', (socket) => {
     socket.on('call:join-room', async (payload: { sessionId: string }) => {
-      const user = socket.data.user as { id: string };
-      const participant = await prisma.sessionParticipant.findFirst({
-        where: { sessionId: payload.sessionId, userId: user.id },
-      });
-      if (!participant) return socket.emit('error', { code: 'FORBIDDEN', message: 'Not a participant' });
-      // Joining a call removes the user from the matching queue — prevents
-      // re-matching while already in a session (e.g. StrictMode re-join)
-      await redis.srem('matching:queue', user.id);
-      await redis.del(`matchmeta:${user.id}`);
-      void setInCall(user.id, true);
-      await socket.join(`session:${payload.sessionId}`);
-      const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
-      if (session && session.status === 'PENDING') {
-        await prisma.session.update({ where: { id: session.id }, data: { status: 'ACTIVE', startedAt: new Date() } });
+      try {
+        const user = socket.data.user as { id: string };
+        if (typeof payload?.sessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(payload.sessionId)) {
+          return socket.emit('error', { code: 'BAD_REQUEST', message: 'Invalid sessionId' });
+        }
+        const participant = await prisma.sessionParticipant.findFirst({
+          where: { sessionId: payload.sessionId, userId: user.id },
+        });
+        if (!participant) return socket.emit('error', { code: 'FORBIDDEN', message: 'Not a participant' });
+        // Joining a call removes the user from the matching queue — prevents
+        // re-matching while already in a session (e.g. StrictMode re-join)
+        await redis.srem('matching:queue', user.id);
+        await redis.del(`matchmeta:${user.id}`);
+        void setInCall(user.id, true);
+        await socket.join(`session:${payload.sessionId}`);
+        const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
+        if (session && session.status === 'PENDING') {
+          await prisma.session.update({ where: { id: session.id }, data: { status: 'ACTIVE', startedAt: new Date() } });
+        }
+        // Rejoin allowed: clear previous leftAt so refresh/reconnect works
+        await prisma.sessionParticipant.updateMany({
+          where: { sessionId: payload.sessionId, userId: user.id, leftAt: { not: null } },
+          data: { leftAt: null },
+        });
+        socket.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_ACCEPTED, { userId: user.id });
+      } catch (err) {
+        console.error('[socket] call:join-room failed:', err);
       }
-      // Rejoin allowed: clear previous leftAt so refresh/reconnect works
-      await prisma.sessionParticipant.updateMany({
-        where: { sessionId: payload.sessionId, userId: user.id, leftAt: { not: null } },
-        data: { leftAt: null },
-      });
-      socket.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_ACCEPTED, { userId: user.id });
     });
 
     socket.on('call:end', async (payload: { sessionId: string }) => {
+      try {
       const user = socket.data.user as { id: string };
       void setInCall(user.id, false);
+      if (typeof payload?.sessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(payload.sessionId)) return;
       const participant = await prisma.sessionParticipant.findFirst({
         where: { sessionId: payload.sessionId, userId: user.id },
       });
@@ -304,6 +313,9 @@ function registerCallHandlers(server: SocketServer) {
         server.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: payload.sessionId });
       } else {
         socket.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_PARTICIPANT_DISCONNECTED, { userId: user.id });
+      }
+      } catch (err) {
+        console.error('[socket] call:end failed:', err);
       }
     });
 

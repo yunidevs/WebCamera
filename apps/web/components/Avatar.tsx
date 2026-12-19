@@ -20,10 +20,13 @@ export function Avatar({
   src,
   name,
   className = "",
+  eager = false,
 }: {
   src?: string | null;
   name?: string | null;
   className?: string;
+  /** Set true for above-the-fold images (hero, profile header). */
+  eager?: boolean;
 }) {
   const resolved = avatarSrc(src);
   return (
@@ -32,6 +35,8 @@ export function Avatar({
       src={resolved}
       alt={name ?? "Avatar"}
       className={`object-cover ${className}`}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
       onError={(e) => {
         const img = e.currentTarget;
         if (img.src !== avatarSrc(null)) img.src = avatarSrc(null);

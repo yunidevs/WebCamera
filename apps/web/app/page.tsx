@@ -62,7 +62,7 @@ function Hero() {
         <div>
           <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-4 py-1.5 text-xs tracking-wide text-text-dim">
             <span className="h-1.5 w-1.5 rounded-full bg-primary-light" />
-            Random 1:1 video chat
+            Random 1vs1 video chat
           </p>
           <h1 className="font-display text-[clamp(2.2rem,8.5vw,4.5rem)] font-medium leading-[1.05] tracking-tight md:text-6xl">
             Someone interesting is{" "}

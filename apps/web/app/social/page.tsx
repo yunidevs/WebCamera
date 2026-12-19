@@ -8,6 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/stores/auth";
 import { api, ApiError } from "@/lib/api";
 import { setCallPartner } from "@/lib/callPartner";
+import { useNetStore } from "@/lib/network";
 import { Search, Video, User as UserIcon } from "lucide-react";
 
 interface DiscoveryProfile {
@@ -94,33 +95,99 @@ function SkeletonCard() {
 
 const GRID = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
 
+const PAGE_SIZE = 24;
+
 export default function SocialHome() {
   const router = useRouter();
   const user = useAuth((s) => s.user);
+  const netMode = useNetStore((s) => s.mode);
   const [profiles, setProfiles] = useState<DiscoveryProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const pageRef = useRef(1);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const fetchingRef = useRef(false);
   const [query, setQuery] = useState("");
   const [callingId, setCallingId] = useState<string | null>(null);
   const [callError, setCallError] = useState("");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const load = useCallback(() => {
-    api
-      .get<{ items: DiscoveryProfile[] }>("/profiles?pageSize=60")
-      .then((d) => setProfiles(d.items.filter((p) => p.userId !== user?.id)))
-      .catch(() => {});
-  }, [user?.id]);
+  const fetchPage = useCallback(async (p: number) => {
+    return api.get<{ items: DiscoveryProfile[]; total: number; page: number; pageSize: number }>(
+      `/profiles?page=${p}&pageSize=${PAGE_SIZE}`
+    );
+  }, []);
+
+  // Initial load + reset when user changes
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setProfiles([]);
+    setHasMore(true);
+    pageRef.current = 1;
+    fetchingRef.current = false;
+    fetchPage(1)
+      .then((d) => {
+        if (!alive) return;
+        const items = d.items.filter((p) => p.userId !== user?.id);
+        setProfiles(items);
+        pageRef.current = 2;
+        setHasMore(d.total > PAGE_SIZE);
+      })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [fetchPage, user?.id]);
+
+  // Infinite scroll: fetch next page when the sentinel enters the viewport
+  const loadMore = useCallback(async () => {
+    if (fetchingRef.current || !hasMore) return;
+    fetchingRef.current = true;
+    setLoadingMore(true);
+    try {
+      const p = pageRef.current;
+      const d = await fetchPage(p);
+      const fresh = d.items.filter((x) => x.userId !== user?.id);
+      setProfiles((prev) => {
+        const seen = new Set(prev.map((x) => x.userId));
+        return [...prev, ...fresh.filter((x) => !seen.has(x.userId))];
+      });
+      pageRef.current = p + 1;
+      setHasMore(p * PAGE_SIZE < d.total);
+    } catch { /* keep hasMore; user can scroll again */ }
+    finally {
+      fetchingRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [fetchPage, hasMore, user?.id]);
 
   useEffect(() => {
-    setLoading(true);
-    load();
-    const t = setTimeout(() => setLoading(false), 400);
-    pollRef.current = setInterval(load, 15000);
-    return () => {
-      clearTimeout(t);
-      if (pollRef.current) clearInterval(pollRef.current);
+    const el = sentinelRef.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) void loadMore();
+    }, { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, loadMore]);
+
+  // Presence refresh: poll only the first page and merge in place.
+  // Interval adapts to the network mode (data-saver friendly).
+  useEffect(() => {
+    const interval = netMode === "extreme" ? 120_000 : netMode === "limited" ? 45_000 : 15_000;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchPage(1)
+        .then((d) => {
+          const fresh = new Map(d.items.map((x) => [x.userId, x]));
+          setProfiles((prev) => prev.map((p) => fresh.get(p.userId) ?? p));
+        })
+        .catch(() => {});
     };
-  }, [load]);
+    pollRef.current = setInterval(tick, interval);
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, [fetchPage, netMode]);
 
   const filtered = query.trim()
     ? profiles.filter(
@@ -196,6 +263,19 @@ export default function SocialHome() {
               {filtered.map((p) => (
                 <DiscoveryCard key={p.userId} p={p} onCall={(x) => void startCall(x)} />
               ))}
+            </div>
+          )}
+
+          {/* infinite-scroll sentinel + manual fallback */}
+          {!loading && filtered.length > 0 && hasMore && (
+            <div ref={sentinelRef} className="mt-6 flex justify-center">
+              <button
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+                className="min-h-11 rounded-full border border-border bg-surface px-6 text-sm font-medium text-text-dim transition hover:text-text disabled:opacity-50"
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </button>
             </div>
           )}
         </main>

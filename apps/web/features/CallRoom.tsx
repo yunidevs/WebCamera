@@ -6,12 +6,23 @@ import {
   RoomEvent,
   Track,
   ConnectionState,
+  AudioPresets,
+  VideoPresets,
   type RemoteTrack,
   type RemoteTrackPublication,
   type RemoteParticipant,
 } from "livekit-client";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui";
+import { useNetStore, type NetMode } from "@/lib/network";
+import {
+  useCallQuality,
+  applyCaptureProfile,
+  profileForQuality,
+  profileForNetMode,
+  roomOptionsForNetMode,
+  type CaptureProfileName,
+} from "@/lib/webrtcQuality";
 
 type CallState =
   | "connecting"
@@ -118,6 +129,11 @@ export function CallRoom({
   const [pipDragging, setPipDragging] = useState(false);
   const pipDrag = useRef<{ px: number; py: number; bx: number; by: number; w: number; h: number } | null>(null);
   const endedRef = useRef(false);
+  const appliedProfile = useRef<CaptureProfileName | null>(null);
+  const netMode = useNetStore((s) => s.mode);
+  const quality = useCallQuality(roomRef, state === "connected" || state === "reconnecting");
+  const [qualityNotice, setQualityNotice] = useState("");
+  const prevTargetProfile = useRef<CaptureProfileName | null>(null);
 
   const cleanup = useCallback(async () => {
     const r = roomRef.current;
@@ -137,8 +153,13 @@ export function CallRoom({
   // ---- connect ----
   useEffect(() => {
     let cancelled = false;
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    // Options depend on the detected network mode at join time; mid-call
+    // adaptation is handled by useCallQuality + applyCaptureProfile.
+    const room = new Room(roomOptionsForNetMode(useNetStore.getState().mode));
     roomRef.current = room;
+    if (process.env.NODE_ENV !== "production") {
+      (window as unknown as { __vynkRoom?: Room }).__vynkRoom = room;
+    }
     // StrictMode dev double-mounts effects: ignore events from stale rooms
     const isActive = () => roomRef.current === room && !cancelled;
 
@@ -228,6 +249,72 @@ export function CallRoom({
     return () => clearInterval(t);
   }, [state]);
 
+  // ---- adaptive quality: pick the worse of (network mode, measured call quality)
+  const PROFILE_RANK: Record<CaptureProfileName, number> = { high: 0, medium: 1, low: 2, minimal: 3 };
+  useEffect(() => {
+    if (state !== "connected") return;
+    const byNet = profileForNetMode(netMode);
+    const byCall = profileForQuality(quality.quality);
+    const target = PROFILE_RANK[byCall] > PROFILE_RANK[byNet] ? byCall : byNet;
+    if (appliedProfile.current == null) {
+      // Seed with the join-time baseline so we don't restartTrack() for nothing.
+      appliedProfile.current = byNet;
+      if (target !== byNet) {
+        void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
+          setQualityNotice("Conexión limitada: reduciendo calidad de video para mantener la llamada.");
+          setTimeout(() => setQualityNotice(""), 5000);
+        });
+      }
+      return;
+    }
+    if (target !== appliedProfile.current) {
+      const downgraded = PROFILE_RANK[target] > PROFILE_RANK[appliedProfile.current];
+      void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
+        if (downgraded) {
+          setQualityNotice("Conexión lenta detectada: bajando la calidad de video.");
+          setTimeout(() => setQualityNotice(""), 5000);
+        }
+      });
+      prevTargetProfile.current = target;
+    }
+  }, [state, netMode, quality.quality]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- audio-only fallback: sustained "bad" quality drops video send entirely
+  const autoMutedVideo = useRef(false);
+  const badVideoStreak = useRef(0);
+  const goodStreak = useRef(0);
+  const [videoSuspended, setVideoSuspended] = useState(false);
+  useEffect(() => {
+    if (state !== "connected") return;
+    const room = roomRef.current;
+    if (!room) return;
+    if (quality.quality === "bad") {
+      goodStreak.current = 0;
+      badVideoStreak.current += 1;
+      if (badVideoStreak.current >= 2 && camOn && !autoMutedVideo.current) {
+        autoMutedVideo.current = true;
+        setVideoSuspended(true);
+        void room.localParticipant.setCameraEnabled(false).then(() => {
+          // keep camOn=true (user intent) — remote sees camera paused
+          setQualityNotice("Audio solamente: la conexión no permite video. Se reactivará solo.");
+          setTimeout(() => setQualityNotice(""), 6000);
+        }).catch(() => { autoMutedVideo.current = false; setVideoSuspended(false); });
+      }
+    } else if (quality.quality === "excellent" || quality.quality === "good" || quality.quality === "fair") {
+      badVideoStreak.current = 0;
+      goodStreak.current += 1;
+      if (autoMutedVideo.current && camOn && goodStreak.current >= 3) {
+        autoMutedVideo.current = false;
+        goodStreak.current = 0;
+        setVideoSuspended(false);
+        void room.localParticipant.setCameraEnabled(true).catch(() => { /* retry next tick */ });
+      }
+    } else {
+      goodStreak.current = 0;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quality.quality, state, camOn]);
+
   const toggleMic = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
@@ -244,6 +331,9 @@ export function CallRoom({
     const room = roomRef.current;
     if (!room) return;
     const next = !camOn;
+    // User took manual control — cancel any automatic video suspension.
+    autoMutedVideo.current = false;
+    setVideoSuspended(false);
     try {
       await room.localParticipant.setCameraEnabled(next);
       setCamOn(next);
@@ -365,7 +455,7 @@ export function CallRoom({
           muted
           className={`h-full w-full object-cover ${swapped ? "-scale-x-100" : ""}`}
         />
-        {!camOn && (
+        {(!camOn || videoSuspended) && (
           <div className="absolute inset-0 flex items-center justify-center bg-surface-2 text-3xl font-bold text-text-dim">
             {(partnerName ?? "Y")[0]?.toUpperCase()}
           </div>
@@ -382,6 +472,15 @@ export function CallRoom({
           </button>
         )}
       </div>
+
+      {/* Transient notice when quality is reduced automatically */}
+      {qualityNotice && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4">
+          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-xs text-amber-200 backdrop-blur">
+            {qualityNotice}
+          </p>
+        </div>
+      )}
 
       {/* Status overlays (partner connecting / waiting / reconnecting) */}
       <>
@@ -415,6 +514,18 @@ export function CallRoom({
             {state === "connected" && (
               <span className="rounded-xl bg-black/50 px-3 py-1.5 font-mono text-sm text-white backdrop-blur">
                 {mm}:{ss}
+              </span>
+            )}
+            {state === "connected" && ["fair", "poor", "bad"].includes(quality.quality) && (
+              <span
+                className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur ${
+                  quality.quality === "fair"
+                    ? "bg-amber-500/25 text-amber-200"
+                    : "bg-red-500/25 text-red-200"
+                }`}
+                title={quality.rttMs != null ? `RTT ${Math.round(quality.rttMs)} ms` : undefined}
+              >
+                {quality.quality === "fair" ? "Conexión aceptable" : quality.quality === "poor" ? "Conexión inestable" : "Conexión mala"}
               </span>
             )}
             {!micOn && (

@@ -7,6 +7,7 @@ import { Nav } from "@/components/Nav";
 import { Avatar, AVATAR_PRESETS, avatarSrc } from "@/components/Avatar";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useNetStore, type NetOverride } from "@/lib/network";
 import { Camera, Check } from "lucide-react";
 
 function SettingsInner() {
@@ -216,6 +217,15 @@ function SettingsInner() {
               </label>
               <Button variant="secondary" onClick={() => void saveProfile()}>Save privacy</Button>
             </Card>
+            <Card className="space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold">Connection quality</h2>
+                <p className="mt-0.5 text-xs text-text-dim">
+                  Controls image loading, video quality and call bandwidth. Auto uses your detected connection.
+                </p>
+              </div>
+              <NetModePicker />
+            </Card>
             <Card>
               <h2 className="mb-3 text-sm font-semibold">Blocked users</h2>
               {blocks.length === 0 ? <p className="text-sm text-text-dim">No blocked users.</p> : (
@@ -232,6 +242,39 @@ function SettingsInner() {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+const NET_OPTIONS: { value: NetOverride; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Detect automatically" },
+  { value: "good", label: "Good", hint: "Full quality" },
+  { value: "limited", label: "Limited", hint: "Lower image & video quality" },
+  { value: "extreme", label: "Data saver", hint: "Minimal bandwidth, audio priority" },
+];
+
+function NetModePicker() {
+  const override = useNetStore((s) => s.override);
+  const detected = useNetStore((s) => s.detected);
+  const setOverride = useNetStore((s) => s.setOverride);
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {NET_OPTIONS.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => setOverride(o.value)}
+          className={`rounded-xl border px-3 py-2.5 text-left transition ${
+            override === o.value ? "border-primary-light bg-primary/20" : "border-border hover:border-primary/40"
+          }`}
+        >
+          <span className="block text-sm font-medium">{o.label}</span>
+          <span className="mt-0.5 block text-[11px] leading-tight text-text-dim">{o.hint}</span>
+        </button>
+      ))}
+      <p className="col-span-full text-[11px] text-text-dim">
+        Detected: {detected === "good" ? "good" : detected === "limited" ? "limited" : "very slow"} connection.
+      </p>
     </div>
   );
 }

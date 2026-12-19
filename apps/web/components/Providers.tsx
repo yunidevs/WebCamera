@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { initNetworkDetection, useNetStore } from "@/lib/network";
 
 // Refresh the session well before the 15-minute access token expires so the
 // user never hits a 401 mid-session. Rotation + the backend reuse window make
@@ -20,6 +21,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const fetchMe = useAuth((s) => s.fetchMe);
   const loading = useAuth((s) => s.loading);
   const userId = useAuth((s) => s.user?.id ?? null);
+  const netMode = useNetStore((s) => s.mode);
 
   // Bootstrap session on every full page load/refresh
   useEffect(() => {
@@ -36,6 +38,24 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(t);
   }, [userId]);
+
+  // Network-quality detection (navigator.connection + latency probe) — once.
+  useEffect(() => {
+    initNetworkDetection();
+  }, []);
+
+  // Expose the effective mode as a data attribute so CSS can shed animations
+  // and heavy visuals on constrained links without JS re-renders.
+  useEffect(() => {
+    document.documentElement.dataset.netMode = netMode;
+  }, [netMode]);
+
+  // Minimal service worker: static assets only, never API/calls.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV !== "production") return; // dev: avoid stale chunks
+    navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("[sw] register failed:", e));
+  }, []);
 
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

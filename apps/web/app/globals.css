@@ -63,3 +63,17 @@ body {
 ::selection {
   background: rgba(142, 42, 78, 0.45);
 }
+
+/* Low-bandwidth mode: shed non-essential animation work.
+ * html[data-netmode] is set by Providers from lib/network detection. */
+html[data-netmode="extreme"] *,
+html[data-netmode="limited"] * {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+html[data-netmode="extreme"] .animate-spin,
+html[data-netmode="limited"] .animate-spin {
+  animation-duration: 0.8s !important;
+  animation-iteration-count: infinite !important;
+}
