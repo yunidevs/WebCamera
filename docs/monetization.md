@@ -16,6 +16,43 @@
 - Ajustes administrativos persistentes y ajustes de wallet auditados.
 - Actualizacion de saldo por Socket.IO.
 
+## Adaptacion al sitio actual
+
+En el sitio vigente, `/social` y `/social/user/[userId]` usan `/calls/direct` y
+`/calls/:sessionId/token`; estas llamadas sociales deben seguir siendo gratuitas. Las
+sesiones pagas existentes son otra ruta de dominio: `/private-sessions/requests`,
+`/private-sessions/:privateSessionId/token` y `/private-sessions/:privateSessionId/end`.
+No se debe conectar el cobro a `/rooms` ni a las llamadas sociales gratuitas.
+
+El saldo y el acceso a la tienda se muestran desde la navegacion compartida `Nav`, y la
+tienda `/settings/coins` usa las traducciones `es`/`en` actuales y el sistema de componentes
+vigente. El siguiente paso de producto es añadir el marketplace de creadores verificados y
+las pantallas de solicitudes entrantes/salientes, y solo entonces crear una ruta propia para
+la sesión privada pagada usando `CallRoom` y `ChatBox`.
+
+### Bloqueos antes de habilitar llamadas pagadas en producción
+
+- Ninguna página actual pasa `billingEndpoint` a `CallRoom`; por ahora el heartbeat del
+  navegador no se ejecuta y no hay flujo web de solicitudes/aceptación de sesiones privadas.
+- El backend empieza `billingStartedAt` al emitir el primer token LiveKit, no al recibir
+  confirmación confiable de que ambos participantes están realmente conectados. La
+  integración debe cambiar a eventos LiveKit firmados (`participant_joined/left`) y pausar
+  el reloj ante desconexiones.
+- `CreditPackage.priceUsdCents` es un importe en USD, mientras `MERCADOPAGO_CURRENCY`
+  predetermina UYU. El checkout actual no aplica una conversión auditada ni captura el monto
+  real en moneda local en la orden; por tanto, no habilitar cobros UYU hasta implementar
+  cotización/configuración de precios por moneda y guardar el monto/currency exactos.
+- Los webhooks actualizan órdenes a `REFUNDED` o `CHARGEBACK`, pero no escriben un
+  movimiento compensatorio ni revocan créditos gastados. El proceso de reembolso/contracargo
+  todavía necesita un ledger compensatorio idempotente y reglas para saldos ya consumidos.
+- La compra demo acredita créditos en desarrollo; no es una simulación de proveedor
+  verificado. Mantenerla deshabilitada en producción.
+
+Por eso el estado actual debe tratarse como una base integrada parcialmente, no como una
+monetizacion lista para usuarios reales. Secuencia recomendada: marketplace y estados UI →
+webhook LiveKit firmado y facturación pausada/reanudable → pruebas concurrentes →
+proveedor sandbox con importes en moneda real → revisión comercial/legal → producción.
+
 ## Modelo de facturacion
 
 La facturacion se ejecuta solo cuando una sesion privada pasa a `ACTIVE`. El servidor toma

@@ -84,8 +84,8 @@ roomsRouter.get('/', requireAuth, async (req: Request, res: Response) => {
       : [];
     return [room.id, new Set(participants.map((participant) => participant.identity))] as const;
   })));
-  const live = [];
-  const stale = [];
+  const live: typeof rooms = [];
+  const stale: typeof rooms = [];
   const now = Date.now();
 
   for (const room of rooms) {
@@ -172,7 +172,7 @@ roomsRouter.post('/join', requireAuth, strictLimiter, async (req: Request, res: 
   const updated = prior?.leftAt
     ? await prisma.session.update({
         where: { id: session.id },
-          data: { participants: { update: { where: { id: prior.id }, data: { leftAt: null, joinedAt: new Date() } } } },
+        data: { participants: { update: { where: { id: prior.id }, data: { leftAt: null, joinedAt: new Date() } } } },
         include: { participants: participantInclude },
       })
     : await prisma.session.update({

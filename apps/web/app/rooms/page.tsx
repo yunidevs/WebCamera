@@ -33,7 +33,10 @@ export default function RoomsPage() {
   const [created, setCreated] = useState<Room | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
 
-  const load = () => api.get<{ items: Room[] }>("/rooms").then((d) => setRooms(d.items)).catch(() => {}).finally(() => setLoading(false));
+  const load = () => api.get<{ items: Room[] }>("/rooms")
+    .then((d) => { setRooms(d.items); setError(""); })
+    .catch((e) => setError(e instanceof ApiError ? e.message : t("rooms.couldNotLoad")))
+    .finally(() => setLoading(false));
   useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
 
   async function create() {
@@ -48,7 +51,10 @@ export default function RoomsPage() {
   async function join() {
     setBusy(true); setError("");
     try {
-      const d = await api.post<{ room: Room }>("/rooms/join", { code: code.trim() });
+      const d = await api.post<{ room: Room }>("/rooms/join", {
+        code: code.trim(),
+        ...(selectedRoom ? { roomId: selectedRoom.id } : {}),
+      });
       router.push(`/rooms/${d.room.id}`);
     } catch (e) { setError(e instanceof ApiError ? e.message : t("rooms.couldNotJoin")); setBusy(false); }
   }
@@ -109,11 +115,13 @@ export default function RoomsPage() {
                     </div>
                     <div>
                       <p className="text-sm font-semibold">{r.name ?? t("rooms.room")}</p>
-                      <p className="text-xs text-text-dim">{r.participantCount}/{r.maxParticipants} · {r.inviteCode}</p>
+                      <p className="text-xs text-text-dim">{r.participantCount}/{r.maxParticipants} · {r.inviteCode ?? t("rooms.codeRequired")}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button variant="ghost" onClick={() => copyInvite(r)} title={t("rooms.copyInvite")}><Copy size={14} /></Button>
+                    {r.inviteCode && (
+                      <Button variant="ghost" onClick={() => copyInvite(r)} title={t("rooms.copyInvite")}><Copy size={14} /></Button>
+                    )}
                     <Button
                       onClick={() => { setSelectedRoom(r); setCode(""); setError(""); }}
                       disabled={r.participantCount >= r.maxParticipants}
@@ -145,7 +153,9 @@ export default function RoomsPage() {
                     onKeyDown={(e) => { if (e.key === "Enter") void join(); }}
                     placeholder={t("rooms.inviteCode")}
                     aria-label={t("rooms.inviteCode")}
+                    maxLength={20}
                   />
+                  {error && <p className="text-sm text-danger">{error}</p>}
                   <div className="flex justify-end gap-2">
                     <Button variant="ghost" onClick={() => setSelectedRoom(null)} disabled={busy}>
                       {t("common.cancel")}

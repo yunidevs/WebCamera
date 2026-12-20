@@ -487,7 +487,7 @@ export function CallRoom({
         />
         {(!camOn || videoSuspended) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-2">
-            <Avatar src={currentUser?.avatarUrl} name={currentUser?.displayName} gender={currentUser?.gender} seed={currentUser?.id} className="h-20 w-20 rounded-full ring-1 ring-border" />
+            <Avatar src={currentUser?.avatarUrl} name={currentUser?.displayName} gender={currentUser?.gender} className="h-20 w-20 rounded-full ring-1 ring-border" />
             <span className="text-xs font-medium uppercase tracking-[0.16em] text-text-faint">
               {t("call.camOffTitle")}
             </span>
@@ -519,7 +519,7 @@ export function CallRoom({
       {state === "connecting" && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-bg/92">
           <div className="relative flex h-20 w-20 items-center justify-center">
-            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} seed={partnerName} className="h-16 w-16 rounded-full" />
+            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} className="h-16 w-16 rounded-full" />
             <span className="absolute inset-0 animate-ping rounded-full border border-primary-light/35" />
           </div>
           <div className="text-center">
@@ -542,7 +542,7 @@ export function CallRoom({
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-bg/75">
           <div className="relative flex h-16 w-16 items-center justify-center">
             <span className="absolute inset-0 animate-ping rounded-full bg-primary/30" />
-            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} seed={partnerName} className="relative h-14 w-14 rounded-full ring-1 ring-primary-light/30" />
+            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} className="relative h-14 w-14 rounded-full ring-1 ring-primary-light/30" />
           </div>
           <p className="text-sm font-medium text-text-dim">{t("call.waitingFor", { name: partnerName ?? t("common.partner") })}</p>
         </div>

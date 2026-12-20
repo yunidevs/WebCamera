@@ -19,16 +19,23 @@ export function avatarSrc(url?: string | null): string {
 export function Avatar({
   src,
   name,
+  gender,
   className = "",
   eager = false,
 }: {
   src?: string | null;
   name?: string | null;
+  gender?: string | null;
   className?: string;
   /** Set true for above-the-fold images (hero, profile header). */
   eager?: boolean;
 }) {
-  const resolved = avatarSrc(src);
+  const fallback = gender === "MALE"
+    ? AVATAR_PRESETS.male
+    : gender === "FEMALE"
+      ? AVATAR_PRESETS.female
+      : AVATAR_PRESETS.default;
+  const resolved = src ? avatarSrc(src) : fallback;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -39,7 +46,7 @@ export function Avatar({
       decoding="async"
       onError={(e) => {
         const img = e.currentTarget;
-        if (img.src !== avatarSrc(null)) img.src = avatarSrc(null);
+        if (img.src !== new URL(fallback, document.baseURI).href) img.src = fallback;
       }}
     />
   );

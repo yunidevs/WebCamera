@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Coins, LogOut } from "lucide-react";
 import { useAuth } from "@/stores/auth";
 import { useT, useLocaleStore, type Locale } from "@/lib/i18n";
 import { Button, Logo } from "./ui";
@@ -77,6 +77,14 @@ export function Nav() {
               )}
             </div>
             <LocaleSelect className="hidden sm:block" />
+            <Link
+              href="/settings/coins"
+              aria-label={`${t("nav.coins")}: ${user.wallet?.balance ?? 0}`}
+              className="focus-ring flex h-10 items-center gap-1.5 rounded-full border border-primary-light/25 bg-primary-soft px-3 text-sm font-semibold text-primary-light transition hover:border-primary-light/50"
+            >
+              <Coins size={16} aria-hidden="true" />
+              <span>{user.wallet?.balance ?? 0}</span>
+            </Link>
             <span className="ml-1 hidden max-w-[10rem] truncate text-sm font-medium text-text-dim lg:inline">
               {user.displayName ?? user.username}
             </span>

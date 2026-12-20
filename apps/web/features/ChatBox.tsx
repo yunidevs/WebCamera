@@ -47,7 +47,7 @@ export function ChatBox({ sessionId, privateSessionId }: { sessionId?: string; p
           const mine = m.userId === user?.id;
           return (
             <div key={i} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
-              {!mine && <Avatar src={m.avatarUrl} name={m.displayName} gender={m.gender} seed={m.userId} className="h-7 w-7 shrink-0 rounded-full" />}
+              {!mine && <Avatar src={m.avatarUrl} name={m.displayName} gender={m.gender} className="h-7 w-7 shrink-0 rounded-full" />}
               <div
                 className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed ${
                   mine
@@ -62,7 +62,7 @@ export function ChatBox({ sessionId, privateSessionId }: { sessionId?: string; p
                 )}
                 {m.text}
               </div>
-              {mine && <Avatar src={user?.avatarUrl} name={user?.displayName} gender={user?.gender} seed={user?.id} className="h-7 w-7 shrink-0 rounded-full" />}
+              {mine && <Avatar src={user?.avatarUrl} name={user?.displayName} gender={user?.gender} className="h-7 w-7 shrink-0 rounded-full" />}
             </div>
           );
         })}
