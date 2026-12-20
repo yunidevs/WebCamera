@@ -1,0 +1,8 @@
+{
+  "..\\..\\node_modules\\.pnpm\\next@15.5.31_@playwright+te_b4c3f702b3d2293d4fba3195a7144130\\node_modules\\next\\dist\\client\\dev\\hot-reloader\\app\\use-websocket.js -> @vercel/turbopack-ecmascript-runtime/browser/dev/hmr-client/hmr-client.ts": {
+    "id": "..\\..\\node_modules\\.pnpm\\next@15.5.31_@playwright+te_b4c3f702b3d2293d4fba3195a7144130\\node_modules\\next\\dist\\client\\dev\\hot-reloader\\app\\use-websocket.js -> @vercel/turbopack-ecmascript-runtime/browser/dev/hmr-client/hmr-client.ts",
+    "files": [
+      "static/chunks/_app-pages-browser_node_modules_pnpm_next_15_5_31__playwright_te_b4c3f702b3d2293d4fba3195a714-b49e96.js"
+    ]
+  }
+}

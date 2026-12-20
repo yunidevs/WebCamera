@@ -1,0 +1,5 @@
+{
+  "/social/call/[sessionId]/page": "app/social/call/[sessionId]/page.js",
+  "/social/match/page": "app/social/match/page.js",
+  "/social/page": "app/social/page.js"
+}
