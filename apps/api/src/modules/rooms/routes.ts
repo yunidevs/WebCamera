@@ -29,6 +29,26 @@ async function clearRoomPresence(roomId: string, userIds: string[]) {
   if (userIds.length) await redis.del(...userIds.map((userId) => roomPresenceKey(roomId, userId)));
 }
 
+async function deleteEndedGroupRoom(sessionId: string, roomName: string, endedAt: Date) {
+  try {
+    await deleteRoom(roomName);
+  } catch (error) {
+    await prisma.$transaction(async (tx) => {
+      const reopened = await tx.session.updateMany({
+        where: { id: sessionId, type: 'GROUP', status: 'ENDED', endedAt },
+        data: { status: 'ACTIVE', endedAt: null },
+      });
+      if (reopened.count > 0) {
+        await tx.sessionParticipant.updateMany({
+          where: { sessionId, leftAt: endedAt },
+          data: { leftAt: null },
+        });
+      }
+    });
+    throw error;
+  }
+}
+
 let roomSweepInFlight: Promise<void> | null = null;
 
 async function sweepInactiveGroupRoomsOnce() {
@@ -54,18 +74,22 @@ async function sweepInactiveGroupRoomsOnce() {
       .reduce((latest, participant) => Math.max(latest, participant.joinedAt.getTime()), room.createdAt.getTime());
     if (presentIds.size > 0 || now - lastJoinedAt < ROOM_PRESENCE_GRACE_MS) continue;
 
-    await prisma.$transaction(async (tx) => {
+    const endedAt = new Date();
+    const claimed = await prisma.$transaction(async (tx) => {
+      const result = await tx.session.updateMany({
+        where: { id: room.id, type: 'GROUP', status: 'ACTIVE' },
+        data: { status: 'ENDED', endedAt },
+      });
+      if (result.count === 0) return false;
       await tx.sessionParticipant.updateMany({
         where: { sessionId: room.id, leftAt: null },
-        data: { leftAt: new Date() },
+        data: { leftAt: endedAt },
       });
-      await tx.session.updateMany({
-        where: { id: room.id, type: 'GROUP', status: 'ACTIVE' },
-        data: { status: 'ENDED', endedAt: new Date() },
-      });
+      return true;
     });
+    if (!claimed) continue;
     await clearRoomPresence(room.id, room.participants.map((participant) => participant.userId));
-    await deleteRoom(room.roomName);
+    await deleteEndedGroupRoom(room.id, room.roomName, endedAt);
   }
 }
 
@@ -262,13 +286,20 @@ roomsRouter.post('/:id/leave', requireAuth, async (req: Request, res: Response) 
   });
   const remainingIds = await getPresentParticipantIds(id, remainingRows.map((participant) => participant.userId));
   if (remainingIds.size === 0) {
+    const endedAt = new Date();
     await prisma.sessionParticipant.updateMany({
       where: { sessionId: id, leftAt: null },
-      data: { leftAt: new Date() },
+      data: { leftAt: endedAt },
     });
-    await prisma.session.update({ where: { id }, data: { status: 'ENDED', endedAt: new Date() } });
+    const ended = await prisma.session.updateMany({
+      where: { id, type: 'GROUP', status: 'ACTIVE' },
+      data: { status: 'ENDED', endedAt },
+    });
+    if (ended.count === 0) {
+      return res.json({ ok: true });
+    }
     await clearRoomPresence(id, session.participants.map((participant) => participant.userId));
-    await deleteRoom(session.roomName);
+    await deleteEndedGroupRoom(id, session.roomName, endedAt);
     getIo()?.to(`session:${id}`).emit('room:ended', { sessionId: id });
   } else if (isCreator && !kickUserId && session.creatorId === req.userId) {
     // Creator left voluntarily: transfer ownership to earliest remaining participant
@@ -291,13 +322,20 @@ roomsRouter.post('/:id/end', requireAuth, async (req: Request, res: Response) =>
   const session = await prisma.session.findUnique({ where: { id } });
   if (!session || session.type !== 'GROUP') throw new HttpError(404, 'NOT_FOUND', 'Room not found');
   if (session.creatorId !== req.userId) throw new HttpError(403, 'FORBIDDEN', 'Only the creator can end the room');
-  await prisma.$transaction(async (tx) => {
-    await tx.sessionParticipant.updateMany({ where: { sessionId: id, leftAt: null }, data: { leftAt: new Date() } });
-    await tx.session.update({ where: { id }, data: { status: 'ENDED', endedAt: new Date() } });
+  const endedAt = new Date();
+  const ended = await prisma.$transaction(async (tx) => {
+    const result = await tx.session.updateMany({
+      where: { id, type: 'GROUP', status: 'ACTIVE' },
+      data: { status: 'ENDED', endedAt },
+    });
+    if (result.count === 0) return false;
+    await tx.sessionParticipant.updateMany({ where: { sessionId: id, leftAt: null }, data: { leftAt: endedAt } });
+    return true;
   });
+  if (!ended) return res.json({ ok: true });
   const participants = await prisma.sessionParticipant.findMany({ where: { sessionId: id }, select: { userId: true } });
   await clearRoomPresence(id, participants.map((participant) => participant.userId));
-  await deleteRoom(session.roomName);
+  await deleteEndedGroupRoom(id, session.roomName, endedAt);
   getIo()?.to(`session:${id}`).emit('room:ended', { sessionId: id });
   res.json({ ok: true });
 });

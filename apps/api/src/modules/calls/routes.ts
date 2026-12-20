@@ -15,6 +15,42 @@ import { getPushPublicKey, removePushSubscription, savePushSubscription, sendInc
 export const callsRouter: Router = Router();
 const DIRECT_CALL_RING_TTL_MS = 60_000;
 
+async function cancelPendingSessionAndDeleteRoom(sessionId: string, roomName: string): Promise<boolean> {
+  const endedAt = new Date();
+  const claimed = await prisma.$transaction(async (tx) => {
+    const result = await tx.session.updateMany({
+      where: { id: sessionId, status: 'PENDING' },
+      data: { status: 'CANCELLED', endedAt },
+    });
+    if (result.count === 0) return false;
+    await tx.sessionParticipant.updateMany({
+      where: { sessionId, leftAt: null },
+      data: { leftAt: endedAt },
+    });
+    return true;
+  });
+  if (!claimed) return false;
+
+  try {
+    await deleteRoom(roomName);
+  } catch (error) {
+    await prisma.$transaction(async (tx) => {
+      const reopened = await tx.session.updateMany({
+        where: { id: sessionId, status: 'CANCELLED', endedAt },
+        data: { status: 'PENDING', endedAt: null },
+      });
+      if (reopened.count > 0) {
+        await tx.sessionParticipant.updateMany({
+          where: { sessionId, leftAt: endedAt },
+          data: { leftAt: null },
+        });
+      }
+    });
+    throw error;
+  }
+  return true;
+}
+
 callsRouter.get('/push/config', requireAuth, (_req: Request, res: Response) => {
   res.json({ publicKey: getPushPublicKey() });
 });
@@ -224,14 +260,8 @@ callsRouter.post('/:sessionId/reject', requireAuth, async (req: Request, res: Re
     select: { userId: true },
   });
 
-  await prisma.$transaction(async (tx) => {
-    await tx.sessionParticipant.updateMany({
-      where: { sessionId, leftAt: null },
-      data: { leftAt: new Date() },
-    });
-    await tx.session.update({ where: { id: sessionId }, data: { status: 'CANCELLED', endedAt: new Date() } });
-  });
-  await deleteRoom(session.roomName);
+  const cancelled = await cancelPendingSessionAndDeleteRoom(sessionId, session.roomName);
+  if (!cancelled) return res.json({ ok: true });
 
   if (other) {
     getIo()?.to(`user:${other.userId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId });
@@ -252,21 +282,18 @@ callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Respo
 
   const session = await prisma.session.findUnique({ where: { id: sessionId } });
   if (!session) throw new HttpError(404, 'NOT_FOUND', 'Session not found');
+  if (session.status === 'ENDED' || session.status === 'CANCELLED') {
+    return res.json({ ok: true });
+  }
 
   if (session.status === 'PENDING') {
-    await prisma.$transaction(async (tx) => {
-      await tx.sessionParticipant.updateMany({
-        where: { sessionId, leftAt: null },
-        data: { leftAt: new Date() },
-      });
-      await tx.session.update({ where: { id: sessionId }, data: { status: 'CANCELLED', endedAt: new Date() } });
-    });
+    const cancelled = await cancelPendingSessionAndDeleteRoom(sessionId, session.roomName);
+    if (!cancelled) return res.json({ ok: true });
     const participants = await prisma.sessionParticipant.findMany({ where: { sessionId }, select: { userId: true } });
     for (const { userId } of participants) {
       getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId });
     }
     getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId });
-    await deleteRoom(session.roomName);
     res.json({ ok: true });
     return;
   }
@@ -277,11 +304,18 @@ callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Respo
       data: { leftAt: new Date() },
     });
     const remaining = await tx.sessionParticipant.count({ where: { sessionId, leftAt: null } });
+    let finalized = false;
     if (remaining === 0) {
-      await tx.session.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
+      const ended = await tx.session.updateMany({
+        where: { id: sessionId, status: 'ACTIVE' },
+        data: { status: 'ENDED', endedAt: new Date() },
+      });
+      finalized = ended.count > 0;
     }
-    return { remaining };
+    return { remaining, finalized };
   });
+
+  if (result.remaining === 0 && !result.finalized) return res.json({ ok: true });
 
   // Notify peers over socket so their UI updates even without the socket handler
   if (result.remaining === 0) {
@@ -308,20 +342,12 @@ export async function sweepExpiredDirectCalls(): Promise<void> {
   });
 
   for (const session of expired) {
-    const result = await prisma.session.updateMany({
-      where: { id: session.id, status: 'PENDING' },
-      data: { status: 'CANCELLED', endedAt: new Date() },
-    });
-    if (result.count === 0) continue;
-    await prisma.sessionParticipant.updateMany({
-      where: { sessionId: session.id, leftAt: null },
-      data: { leftAt: new Date() },
-    });
+    const cancelled = await cancelPendingSessionAndDeleteRoom(session.id, session.roomName);
+    if (!cancelled) continue;
     for (const { userId } of session.participants) {
       getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
     }
     getIo()?.to(`session:${session.id}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
-    await deleteRoom(session.roomName);
   }
 }
 

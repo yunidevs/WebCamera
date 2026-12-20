@@ -30,8 +30,16 @@ export async function deleteRoom(roomName: string): Promise<void> {
   try {
     await roomService.deleteRoom(roomName);
   } catch (err) {
-    console.warn(`[livekit] deleteRoom ${roomName} failed:`, err);
+    if (isRoomNotFoundError(err)) return;
+    console.error(`[livekit] deleteRoom ${roomName} failed:`, err);
+    throw err;
   }
+}
+
+function isRoomNotFoundError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const error = err as { status?: unknown; code?: unknown };
+  return error.status === 404 && error.code === 'not_found';
 }
 
 export async function listRooms() {

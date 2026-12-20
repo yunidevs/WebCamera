@@ -11,8 +11,7 @@ async function loginViaAPI(context: BrowserContext, page: Page, email: string, p
   });
   if (!res.ok()) throw new Error(`login failed for ${email}: ${res.status()} ${await res.text()}`);
   await page.goto("/social");
-  // Wait until the auth store resolves so guards don't bounce to /login
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main")).toBeVisible();
 }
 
 async function twoUsers(browser: import("@playwright/test").Browser) {
@@ -20,8 +19,6 @@ async function twoUsers(browser: import("@playwright/test").Browser) {
   const ctxB = await browser.newContext();
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
-  pageA.on("console", (m) => console.log("[A]", m.type(), m.text().slice(0, 200)));
-  pageB.on("console", (m) => console.log("[B]", m.type(), m.text().slice(0, 200)));
   return { ctxA, ctxB, pageA, pageB };
 }
 
@@ -75,7 +72,7 @@ test.describe("ProMeetHub calls", () => {
     });
     expect(daveId).toBeTruthy();
     await pageA.goto(`/social/user/${daveId}`);
-    await pageA.getByRole("button", { name: /^call$/i }).click();
+    await pageA.getByRole("button", { name: /call now|llamar ahora/i }).click();
     await pageA.waitForURL(/\/social\/call\//, { timeout: 15_000 });
 
     // Dave gets incoming call dialog and accepts
@@ -177,9 +174,19 @@ test.describe("ProMeetHub calls", () => {
     await pageB.setViewportSize({ width: 1365, height: 900 });
     await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
     await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
-    await pageA.goto("/social/match");
-    await pageB.goto("/social/match");
-    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+
+    const profilesResponse = await ctxA.request.get(`${API}/api/v1/profiles?pageSize=50`);
+    if (!profilesResponse.ok()) throw new Error(`profile lookup failed: ${profilesResponse.status()}`);
+    const profiles = await profilesResponse.json() as { items: Array<{ userId: string; username: string }> };
+    const nina = profiles.items.find((profile) => profile.username === "nina");
+    if (!nina) throw new Error("Nina is unavailable for the mobile call test");
+
+    const callResponse = await ctxA.request.post(`${API}/api/v1/calls/direct`, { data: { userId: nina.userId } });
+    if (!callResponse.ok()) throw new Error(`direct call failed: ${callResponse.status()} ${await callResponse.text()}`);
+    const { sessionId } = await callResponse.json() as { sessionId: string };
+    await pageA.goto(`/social/call/${sessionId}`);
+    await expect(pageB.getByText(/incoming call/i)).toBeVisible({ timeout: 15_000 });
+    await pageB.getByRole("button", { name: /accept/i }).click();
     await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
     await remoteVideoReady(pageA);
     await remoteVideoReady(pageB);
