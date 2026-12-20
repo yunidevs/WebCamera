@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useT } from "@/lib/i18n";
 
 declare global {
   interface Window {
@@ -45,6 +46,7 @@ function loadGoogleScript(): Promise<void> {
 
 export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
   const router = useRouter();
+  const { t } = useT();
   const setUser = useAuth((s) => s.setUser);
   const btnRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
@@ -81,7 +83,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
             } catch (e) {
               submittingRef.current = false;
               setState("ready");
-              onError?.(e instanceof Error ? e.message : "Google sign-in failed");
+              onError?.(e instanceof Error ? e.message : t("auth.googleFailed"));
             }
           },
         });
@@ -95,7 +97,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
         if (!cancelled) setState("ready");
       } catch {
         if (!cancelled) setState("error");
-        onError?.("Could not load Google sign-in. Check your connection.");
+        onError?.(t("auth.googleLoadError"));
       }
     })();
     return () => {
@@ -107,8 +109,8 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
   if (state === "unconfigured") {
     return (
       <div className="rounded-xl border border-border bg-surface-2 p-4 text-center text-sm text-text-dim">
-        Google sign-in is not configured yet.{" "}
-        <span className="text-text">Set NEXT_PUBLIC_GOOGLE_CLIENT_ID</span> to enable it.
+        {t("auth.googleNotConfigured")}{" "}
+        <span className="text-text">{t("auth.googleSetEnv")}</span>
       </div>
     );
   }
@@ -118,7 +120,7 @@ export function GoogleButton({ onError }: { onError?: (msg: string) => void }) {
         onClick={() => window.location.reload()}
         className="w-full rounded-full bg-surface-2 py-3 text-sm text-text-dim hover:text-text"
       >
-        Couldn&apos;t load Google — tap to retry
+        {t("auth.googleRetry")}
       </button>
     );
   }

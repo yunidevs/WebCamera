@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AuthGuard, Button, Card } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 interface UserRow {
   id: string;
@@ -16,6 +17,7 @@ interface UserRow {
 }
 
 export default function AdminUsersPage() {
+  const { t } = useT();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [msg, setMsg] = useState("");
 
@@ -28,10 +30,10 @@ export default function AdminUsersPage() {
     setMsg("");
     try {
       await api.patch(`/admin/users/${id}/status`, { status });
-      setMsg("Updated.");
+      setMsg(t("admin.updated"));
       load();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Failed");
+      setMsg(e instanceof Error ? e.message : t("common.failed"));
     }
   }
 
@@ -40,13 +42,13 @@ export default function AdminUsersPage() {
       <div className="min-h-[100dvh]">
         <Nav />
         <main className="mx-auto max-w-5xl px-4 py-8">
-          <h1 className="mb-6 text-2xl font-bold">Users</h1>
+          <h1 className="mb-6 font-display text-2xl font-medium">{t("admin.users")}</h1>
           {msg && <p className="mb-4 text-sm text-success">{msg}</p>}
-          <Card className="overflow-x-auto p-0">
+          <Card className="overflow-x-auto !p-0">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-text-dim">
-                  <th className="p-3">User</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Status</th><th className="p-3">Actions</th>
+                  <th className="p-3">{t("admin.user")}</th><th className="p-3">{t("admin.email")}</th><th className="p-3">{t("admin.role")}</th><th className="p-3">{t("admin.status")}</th><th className="p-3">{t("admin.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -58,9 +60,9 @@ export default function AdminUsersPage() {
                     <td className="p-3">{u.status}</td>
                     <td className="p-3">
                       {u.status === "ACTIVE" ? (
-                        <Button variant="danger" className="px-3 py-1 text-xs" onClick={() => void setStatus(u.id, "SUSPENDED")}>Suspend</Button>
+                        <Button variant="danger" className="px-3 py-1 text-xs" onClick={() => void setStatus(u.id, "SUSPENDED")}>{t("admin.suspend")}</Button>
                       ) : u.status === "SUSPENDED" ? (
-                        <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => void setStatus(u.id, "ACTIVE")}>Reactivate</Button>
+                        <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => void setStatus(u.id, "ACTIVE")}>{t("admin.reactivate")}</Button>
                       ) : null}
                     </td>
                   </tr>

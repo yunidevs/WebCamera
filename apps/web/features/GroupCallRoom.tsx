@@ -12,6 +12,7 @@ import {
   type Participant,
 } from "livekit-client";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { Avatar } from "@/components/Avatar";
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Copy, Crown, LogOut } from "lucide-react";
 import { useNetStore } from "@/lib/network";
@@ -38,25 +39,26 @@ interface TileProps {
 }
 
 function Tile({ name, avatarUrl, isLocal, micOn = true, camOn = true, speaking, isCreator, videoRef, audioRef, onKick }: TileProps) {
+  const { t } = useT();
   return (
     <div className={`relative h-full w-full overflow-hidden rounded-2xl bg-surface ring-1 transition ${speaking ? "ring-2 ring-primary-light" : "ring-white/10"}`}>
       {camOn ? (
         <video ref={videoRef} autoPlay playsInline muted={isLocal} className="h-full w-full object-cover" />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/30 to-accent/20">
+        <div className="flex h-full w-full items-center justify-center bg-surface-2">
           <Avatar src={avatarUrl} name={name} className="h-16 w-16 rounded-full sm:h-20 sm:w-20" />
         </div>
       )}
       {!isLocal && <audio ref={audioRef} autoPlay />}
       <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between bg-gradient-to-t from-black/80 to-transparent px-3 py-2">
         <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">
-          {isCreator && <Crown size={11} className="text-amber-400" />}
-          {name}{isLocal ? " (You)" : ""}
-          {micOn ? <Mic size={11} className="text-emerald-400" /> : <MicOff size={11} className="text-red-400" />}
-          {camOn ? <Video size={11} className="text-emerald-400" /> : <VideoOff size={11} className="text-red-400" />}
+          {isCreator && <Crown size={11} className="text-primary-light" />}
+          {name}
+          {micOn ? <Mic size={11} className="text-online" /> : <MicOff size={11} className="text-red-400" />}
+          {camOn ? <Video size={11} className="text-online" /> : <VideoOff size={11} className="text-red-400" />}
         </span>
         {onKick && (
-          <button onClick={onKick} className="rounded-full bg-black/50 p-1.5 text-red-300 hover:bg-red-500/30" title="Kick">
+          <button onClick={onKick} className="rounded-full bg-black/50 p-1.5 text-red-300 hover:bg-red-500/30" title={t("group.kick")}>
             <LogOut size={12} />
           </button>
         )}
@@ -91,6 +93,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   const endedRef = useRef(false);
   const appliedProfile = useRef<CaptureProfileName | null>(null);
   const netMode = useNetStore((s) => s.mode);
+  const { t } = useT();
   const quality = useCallQuality(roomRef, state === "connected" || state === "reconnecting");
   const [qualityNotice, setQualityNotice] = useState("");
   const autoMutedVideo = useRef(false);
@@ -181,7 +184,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       appliedProfile.current = byNet;
       if (target !== byNet) {
         void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
-          setQualityNotice("Conexión limitada: reduciendo calidad de video.");
+          setQualityNotice(t("group.noticeLimited"));
           setTimeout(() => setQualityNotice(""), 5000);
         });
       }
@@ -191,7 +194,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       const downgraded = PROFILE_RANK[target] > PROFILE_RANK[appliedProfile.current];
       void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
         if (downgraded) {
-          setQualityNotice("Conexión lenta detectada: bajando la calidad de video.");
+          setQualityNotice(t("call.noticeSlow"));
           setTimeout(() => setQualityNotice(""), 5000);
         }
       });
@@ -210,7 +213,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
         autoMutedVideo.current = true;
         setVideoSuspended(true);
         void room.localParticipant.setCameraEnabled(false).then(() => {
-          setQualityNotice("Audio solamente: la conexión no permite video. Se reactivará solo.");
+          setQualityNotice(t("call.noticeAudioOnly"));
           setTimeout(() => setQualityNotice(""), 6000);
         }).catch(() => { autoMutedVideo.current = false; setVideoSuspended(false); });
       }
@@ -269,7 +272,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
 
   const localTile = (
     <Tile
-      name="You"
+      name={t("group.you")}
       isLocal
       micOn={local.micOn}
       camOn={local.camOn && !videoSuspended}
@@ -328,8 +331,8 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   if (state === "ended" || state === "error") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
-        <p className="text-xl font-semibold">{state === "ended" ? "Room ended" : "Connection error"}</p>
-        <button onClick={onEnded} className="min-h-11 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white">Back to rooms</button>
+        <p className="text-xl font-semibold">{state === "ended" ? t("group.roomEnded") : t("group.connectionError")}</p>
+        <button onClick={onEnded} className="min-h-11 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white">{t("group.backToRooms")}</button>
       </div>
     );
   }
@@ -342,7 +345,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       ) : duo ? (
         <>
           <div className="absolute inset-0">{remotes[0] && remoteTile(remotes[0])}</div>
-          <div className="absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-3 z-10 aspect-[4/5] w-[clamp(112px,32vw,190px)] overflow-hidden rounded-2xl border border-white/25 shadow-2xl md:right-5 md:bottom-32 md:w-52">
+          <div className="absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-3 z-10 aspect-[4/5] w-[clamp(112px,32vw,190px)] overflow-hidden rounded-[var(--radius-card)] border border-white/15 shadow-[var(--shadow-lift)] md:right-5 md:bottom-32 md:w-52">
             {localTile}
           </div>
         </>
@@ -357,20 +360,20 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       <div className="scrim-top safe-top safe-x pointer-events-none absolute inset-x-0 top-0 z-20 px-4 pb-5 pt-3">
         <div className="pointer-events-auto flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex items-center gap-1.5 rounded-xl bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur"><Users size={14} /> {total}/8</span>
-            {state === "connected" && <span className="rounded-xl bg-black/50 px-3 py-1.5 font-mono text-sm text-white backdrop-blur">{mm}:{ss}</span>}
-            {state === "reconnecting" && <span className="rounded-xl bg-amber-500/30 px-3 py-1.5 text-xs text-amber-300 backdrop-blur">Reconnecting…</span>}
+            <span className="flex items-center gap-1.5 rounded-full bg-black/45 px-3.5 py-1.5 text-sm text-white ring-1 ring-white/15 backdrop-blur-md"><Users size={14} /> {total}/8</span>
+            {state === "connected" && <span className="rounded-full bg-black/45 px-3.5 py-1.5 font-mono text-xs tabular-nums text-white/85 ring-1 ring-white/15 backdrop-blur-md">{mm}:{ss}</span>}
+            {state === "reconnecting" && <span className="rounded-full bg-warning/15 px-3.5 py-1.5 text-xs font-medium text-warning ring-1 ring-warning/30 backdrop-blur-md">{t("call.reconnecting")}</span>}
             {state === "connected" && ["fair", "poor", "bad"].includes(quality.quality) && (
-              <span className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur ${quality.quality === "fair" ? "bg-amber-500/25 text-amber-200" : "bg-red-500/25 text-red-200"}`}>
-                {quality.quality === "fair" ? "Conexión aceptable" : quality.quality === "poor" ? "Conexión inestable" : "Conexión mala"}
+              <span className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 backdrop-blur-md ${quality.quality === "fair" ? "bg-warning/15 text-warning ring-warning/30" : "bg-red-500/20 text-red-200 ring-red-300/30"}`}>
+                {quality.quality === "fair" ? t("call.qualityFair") : quality.quality === "poor" ? t("call.qualityPoor") : t("call.qualityBad")}
               </span>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button onClick={copyInvite} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-black/50 px-3 py-2 text-xs text-white backdrop-blur transition hover:bg-black/70">
-              <Copy size={13} /> {copied ? "Copied!" : "Invite"}
+            <button onClick={copyInvite} className="focus-ring flex min-h-10 items-center gap-1.5 rounded-full bg-black/45 px-3.5 py-2 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/65">
+              <Copy size={13} /> {copied ? t("group.copied") : t("group.invite")}
             </button>
-            <button onClick={() => setShowParticipants((v) => !v)} className="min-h-10 rounded-xl bg-black/50 px-3 py-2 text-xs text-white backdrop-blur transition hover:bg-black/70">Participants</button>
+            <button onClick={() => setShowParticipants((v) => !v)} className="focus-ring min-h-10 rounded-full bg-black/45 px-3.5 py-2 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/65">{t("group.participantsToggle")}</button>
           </div>
         </div>
       </div>
@@ -378,12 +381,12 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
       {/* participants panel — bottom sheet on mobile, side panel on desktop */}
       {showParticipants && (
         <div className="safe-x safe-bottom absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-2xl sm:inset-x-auto sm:right-4 sm:top-20 sm:bottom-auto sm:w-72 sm:max-h-[70dvh]">
-          <p className="mb-2 text-xs font-semibold uppercase text-text-dim">Participants ({total})</p>
-          <p className="flex items-center gap-2 py-1.5 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" /> You {isCreator && <Crown size={11} className="text-amber-400" />}</p>
+          <p className="mb-2 text-xs font-semibold uppercase text-text-dim">{t("group.participants", { count: total })}</p>
+          <p className="flex items-center gap-2 py-1.5 text-sm"><span className="h-2 w-2 rounded-full bg-online" /> {t("group.you")} {isCreator && <Crown size={11} className="text-primary-light" />}</p>
           {remotes.map((r) => (
             <p key={r.sid} className="flex items-center justify-between py-1.5 text-sm">
-              <span className="flex min-w-0 items-center gap-2 truncate"><span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" /> {r.name}</span>
-              {isCreator && <button onClick={() => void kick(r.userId)} className="shrink-0 text-xs text-danger hover:underline">Kick</button>}
+              <span className="flex min-w-0 items-center gap-2 truncate"><span className="h-2 w-2 shrink-0 rounded-full bg-online" /> {r.name}</span>
+              {isCreator && <button onClick={() => void kick(r.userId)} className="shrink-0 text-xs text-danger hover:underline">{t("group.kick")}</button>}
             </p>
           ))}
         </div>
@@ -391,26 +394,26 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
 
       {qualityNotice && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4">
-          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-xs text-amber-200 backdrop-blur">{qualityNotice}</p>
+          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-xs text-warning backdrop-blur">{qualityNotice}</p>
         </div>
       )}
 
       {/* controls — overlaid */}
       <div className="scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-10">
-        <div className="pointer-events-auto flex items-center justify-center gap-2.5 sm:gap-4">
-          <button onClick={() => void toggle("mic")} aria-label={local.micOn ? "Mute" : "Unmute"} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.micOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`}>
+        <div className="pointer-events-auto flex items-center justify-center gap-2.5 rounded-2xl border border-white/10 bg-bg/70 p-2 shadow-[var(--shadow-lift)] backdrop-blur-md sm:gap-3">
+          <button onClick={() => void toggle("mic")} aria-label={local.micOn ? t("group.mute") : t("group.unmute")} className={`focus-ring flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 active:scale-90 ${local.micOn ? "bg-white/12 text-white ring-1 ring-white/15 hover:bg-white/25" : "bg-danger/25 text-red-300 ring-1 ring-danger/50 hover:bg-danger/35"}`}>
             {local.micOn ? <Mic size={18} /> : <MicOff size={18} />}
           </button>
-          <button onClick={() => void toggle("cam")} aria-label={local.camOn ? "Camera off" : "Camera on"} className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${local.camOn ? "border-white/20 bg-white/10 text-white" : "border-red-500/50 bg-red-500/20 text-red-300"}`}>
+          <button onClick={() => void toggle("cam")} aria-label={local.camOn ? t("group.cameraOff") : t("group.cameraOn")} className={`focus-ring flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 active:scale-90 ${local.camOn ? "bg-white/12 text-white ring-1 ring-white/15 hover:bg-white/25" : "bg-danger/25 text-red-300 ring-1 ring-danger/50 hover:bg-danger/35"}`}>
             {local.camOn ? <Video size={18} /> : <VideoOff size={18} />}
           </button>
           {isCreator && (
-            <button onClick={() => void leave(true)} className="flex h-12 items-center gap-2 rounded-full border border-red-500/50 bg-red-500/20 px-4 text-sm text-red-300 transition hover:bg-red-500/30" title="End room for everyone">
-              End room
+            <button onClick={() => void leave(true)} className="focus-ring flex h-12 items-center gap-2 rounded-full border border-danger/50 bg-danger/20 px-4 text-sm font-medium text-red-300 transition hover:bg-danger/30" title={t("group.endRoomTitle")}>
+              {t("group.endRoom")}
             </button>
           )}
-          <button onClick={() => void leave(false)} aria-label="Leave" className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-600 active:scale-95">
-            <PhoneOff size={18} />
+          <button onClick={() => void leave(false)} aria-label={t("group.leave")} className="focus-ring flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white shadow-lg shadow-danger/50 transition-all duration-200 hover:bg-red-500 active:scale-90">
+            <PhoneOff size={20} />
           </button>
         </div>
       </div>

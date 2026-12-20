@@ -4,24 +4,26 @@ import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { requireAuth } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
-import { deleteRoom } from '../../infrastructure/livekit.js';
+import { deleteRoom, listRoomParticipants, listRooms } from '../../infrastructure/livekit.js';
 import { getIo } from '../../infrastructure/socket.js';
 import { HttpError } from '../../middleware/error.js';
 import { strictLimiter } from '../../middleware/rateLimit.js';
 
 export const roomsRouter: Router = Router();
 const MAX_PARTICIPANTS = 8;
+const ROOM_PRESENCE_GRACE_MS = 2 * 60 * 1000;
 const inviteCode = () => randomBytes(4).toString('hex').toUpperCase(); // 8 chars
 
 const participantInclude = { include: { user: { select: { id: true, profile: { select: { username: true, displayName: true, avatarUrl: true } } } } } } as const;
 
 function roomJson(s: { id: string; name: string | null; inviteCode: string | null; creatorId: string | null; maxParticipants: number; status: string; createdAt: Date; participants: { userId: string; joinedAt: Date; leftAt: Date | null; user: { id: string; profile: { username: string | null; displayName: string | null; avatarUrl: string | null } | null } }[] }, meId: string) {
   const active = s.participants.filter((p) => !p.leftAt);
+  const canShareInvite = s.creatorId === meId || active.some((p) => p.userId === meId);
   return {
     id: s.id,
     name: s.name,
-    inviteCode: s.inviteCode,
-    inviteUrl: s.inviteCode ? `/rooms/join/${s.inviteCode}` : null,
+    inviteCode: canShareInvite ? s.inviteCode : null,
+    inviteUrl: canShareInvite && s.inviteCode ? `/rooms/join/${s.inviteCode}` : null,
     creatorId: s.creatorId,
     isCreator: s.creatorId === meId,
     isMember: active.some((p) => p.userId === meId),
@@ -66,30 +68,85 @@ roomsRouter.post('/', requireAuth, strictLimiter, async (req: Request, res: Resp
   res.status(201).json({ room: roomJson(session, req.userId!) });
 });
 
-// List active group rooms — lazily ends rooms whose participants all left
-roomsRouter.get('/', requireAuth, async (_req: Request, res: Response) => {
+// List rooms with actual LiveKit participants and reconcile stale database presence.
+roomsRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   const rooms = await prisma.session.findMany({
     where: { type: 'GROUP', status: 'ACTIVE' },
     include: { participants: participantInclude },
     orderBy: { createdAt: 'desc' },
     take: 30,
   });
-  const live = rooms.filter((r) => r.participants.some((p) => !p.leftAt));
-  // Sweep empty rooms so the list only shows truly active ones
-  const empty = rooms.filter((r) => !r.participants.some((p) => !p.leftAt));
-  if (empty.length) {
-    await prisma.session.updateMany({
-      where: { id: { in: empty.map((r) => r.id) } },
-      data: { status: 'ENDED', endedAt: new Date() },
+  const liveKitRooms = await listRooms();
+  const liveKitRoomNames = new Set(liveKitRooms.map((room) => room.name));
+  const presenceByRoom = new Map(await Promise.all(rooms.map(async (room) => {
+    const participants = liveKitRoomNames.has(room.roomName)
+      ? await listRoomParticipants(room.roomName)
+      : [];
+    return [room.id, new Set(participants.map((participant) => participant.identity))] as const;
+  })));
+  const live = [];
+  const stale = [];
+  const now = Date.now();
+
+  for (const room of rooms) {
+    const hasLiveKitRoom = liveKitRoomNames.has(room.roomName);
+    const participantIds = presenceByRoom.get(room.id) ?? new Set<string>();
+    const lastJoinedAt = room.participants
+      .filter((participant) => !participant.leftAt)
+      .reduce((latest, participant) => Math.max(latest, participant.joinedAt.getTime()), room.createdAt.getTime());
+
+    if (participantIds.size === 0) {
+      // Avoid ending a room while its creator is still connecting for the first time.
+      if (now - lastJoinedAt >= ROOM_PRESENCE_GRACE_MS) stale.push(room);
+      continue;
+    }
+
+    const activeParticipants = room.participants.filter((participant) => !participant.leftAt);
+    const staleParticipantIds = activeParticipants
+      .filter((participant) => !participantIds.has(participant.userId))
+      .map((participant) => participant.userId);
+    if (staleParticipantIds.length) {
+      await prisma.sessionParticipant.updateMany({
+        where: { sessionId: room.id, userId: { in: staleParticipantIds }, leftAt: null },
+        data: { leftAt: new Date() },
+      });
+    }
+    await prisma.sessionParticipant.updateMany({
+      where: { sessionId: room.id, userId: { in: [...participantIds] }, leftAt: { not: null } },
+      data: { leftAt: null },
     });
-    for (const r of empty) void deleteRoom(r.roomName);
+
+    const currentParticipants = room.participants.filter((participant) => participantIds.has(participant.userId));
+    if (currentParticipants.length) {
+      live.push({
+        ...room,
+        participants: currentParticipants.map((participant) => ({ ...participant, leftAt: null })),
+      });
+    } else {
+      stale.push(room);
+    }
   }
-  res.json({ items: live.map((r) => roomJson(r, _req.userId!)) });
+
+  for (const room of stale) {
+    await prisma.$transaction(async (tx) => {
+      await tx.sessionParticipant.updateMany({
+        where: { sessionId: room.id, leftAt: null },
+        data: { leftAt: new Date() },
+      });
+      await tx.session.updateMany({
+        where: { id: room.id, type: 'GROUP', status: 'ACTIVE' },
+        data: { status: 'ENDED', endedAt: new Date() },
+      });
+    });
+    if (liveKitRoomNames.has(room.roomName)) void deleteRoom(room.roomName);
+  }
+
+  res.json({ items: live.map((room) => roomJson(room, req.userId!)) });
 });
 
 // Join by invite code (also accepts the raw code or full path fragment)
 roomsRouter.post('/join', requireAuth, strictLimiter, async (req: Request, res: Response) => {
-  const { code } = z.object({ code: z.string().min(4).max(20) }).parse(req.body);
+  const { code, roomId } = z.object({ code: z.string().min(4).max(20), roomId: z.string().uuid().optional() }).parse(req.body);
   const normalized = code.trim().toUpperCase().replace(/^\/ROOMS\/JOIN\//, '');
   const session = await prisma.session.findUnique({
     where: { inviteCode: normalized },
@@ -97,6 +154,9 @@ roomsRouter.post('/join', requireAuth, strictLimiter, async (req: Request, res: 
   });
   if (!session || session.type !== 'GROUP' || session.status !== 'ACTIVE') {
     throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found or already ended');
+  }
+  if (roomId && session.id !== roomId) {
+    throw new HttpError(400, 'INVALID_ROOM_CODE', 'Invite code does not match this room');
   }
   const active = session.participants.filter((p) => !p.leftAt);
   const existing = active.find((p) => p.userId === req.userId);
@@ -112,7 +172,7 @@ roomsRouter.post('/join', requireAuth, strictLimiter, async (req: Request, res: 
   const updated = prior?.leftAt
     ? await prisma.session.update({
         where: { id: session.id },
-        data: { participants: { update: { where: { id: prior.id }, data: { leftAt: null } } } },
+          data: { participants: { update: { where: { id: prior.id }, data: { leftAt: null, joinedAt: new Date() } } } },
         include: { participants: participantInclude },
       })
     : await prisma.session.update({

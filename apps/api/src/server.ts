@@ -48,10 +48,26 @@ app.use(apiLimiter);
 const uploadsRoot = fileURLToPath(new URL('../uploads', import.meta.url));
 app.use('/uploads', express.static(uploadsRoot, { maxAge: '7d', immutable: true }));
 
+function dependencyHealth<T>(check: Promise<T>, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve(fallback), 2000);
+    check.then(
+      (result) => {
+        clearTimeout(timeout);
+        resolve(result);
+      },
+      () => {
+        clearTimeout(timeout);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
 app.get('/api/health', async (_req, res) => {
   const [db, cache] = await Promise.all([
-    prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
-    redisHealth(),
+    dependencyHealth(prisma.$queryRaw`SELECT 1`.then(() => true), false),
+    dependencyHealth(redisHealth(), false),
   ]);
   res.json({ status: db && cache ? 'ok' : 'degraded', db, redis: cache, env: env.NODE_ENV });
 });

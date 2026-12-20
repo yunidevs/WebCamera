@@ -1,21 +1,26 @@
 import type { CreditPackage } from '@vynk/types';
 import { CREDIT_PACKAGES } from '@vynk/shared';
+import { createHmac } from 'node:crypto';
+import { env } from '../config/env.js';
 
 export interface PaymentOrderResult {
   providerRef: string;
   status: 'COMPLETED' | 'PENDING' | 'FAILED';
+  checkoutUrl?: string;
+  externalReference?: string;
 }
 
 export interface PaymentProvider {
   readonly name: string;
   createOrder(params: {
     userId: string;
+    orderId: string;
     packageId: string;
     credits: number;
     amountUsdCents: number;
   }): Promise<PaymentOrderResult>;
   getPackages(): CreditPackage[];
-  verifyWebhook?(payload: unknown, signature?: string): Promise<boolean>;
+  verifyWebhook?(payload: unknown, signature?: string, requestId?: string): Promise<boolean>;
 }
 
 /**
@@ -27,12 +32,16 @@ class DemoPaymentProvider implements PaymentProvider {
 
   async createOrder(params: {
     userId: string;
+    orderId: string;
     packageId: string;
     credits: number;
     amountUsdCents: number;
   }): Promise<PaymentOrderResult> {
+    if (env.NODE_ENV === 'production') {
+      throw new Error('Demo payments are disabled in production');
+    }
     return {
-      providerRef: `demo_${params.userId}_${params.packageId}_${Date.now()}`,
+      providerRef: `demo_${params.orderId}`,
       status: 'COMPLETED',
     };
   }
@@ -48,4 +57,89 @@ class DemoPaymentProvider implements PaymentProvider {
   }
 }
 
-export const payments: PaymentProvider = new DemoPaymentProvider();
+class MercadoPagoProvider implements PaymentProvider {
+  readonly name = 'mercadopago';
+
+  async createOrder(params: {
+    userId: string;
+    orderId: string;
+    packageId: string;
+    credits: number;
+    amountUsdCents: number;
+  }): Promise<PaymentOrderResult> {
+    if (!env.MERCADOPAGO_ACCESS_TOKEN) {
+      throw new Error('MERCADOPAGO_ACCESS_TOKEN is not configured');
+    }
+    const unitAmount = env.MERCADOPAGO_CURRENCY === 'UYU'
+      ? params.amountUsdCents
+      : params.amountUsdCents / 100;
+    const amount = env.MERCADOPAGO_CURRENCY === 'UYU'
+      ? unitAmount / 100
+      : unitAmount;
+    const response = await fetch('https://api.mercadopago.com/checkout/preferences', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.MERCADOPAGO_ACCESS_TOKEN}`,
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': params.orderId,
+      },
+      body: JSON.stringify({
+        external_reference: params.orderId,
+        notification_url: env.PAYMENTS_WEBHOOK_URL,
+        statement_descriptor: 'VYNK',
+        items: [{
+          id: params.packageId,
+          title: `${params.credits} monedas VYNK`,
+          description: 'Creditos virtuales para funcionalidades de VYNK',
+          quantity: 1,
+          unit_price: amount,
+          currency_id: env.MERCADOPAGO_CURRENCY,
+        }],
+        metadata: { orderId: params.orderId, userId: params.userId, packageId: params.packageId },
+        back_urls: {
+          success: env.PAYMENTS_SUCCESS_URL,
+          failure: env.PAYMENTS_FAILURE_URL,
+          pending: env.PAYMENTS_PENDING_URL,
+        },
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Mercado Pago preference failed: ${response.status}`);
+    }
+    const preference = await response.json() as { id: string; init_point: string; sandbox_init_point?: string };
+    return {
+      providerRef: preference.id,
+      externalReference: params.orderId,
+      status: 'PENDING',
+      checkoutUrl: env.NODE_ENV === 'production' ? preference.init_point : (preference.sandbox_init_point ?? preference.init_point),
+    };
+  }
+
+  getPackages(): CreditPackage[] {
+    return CREDIT_PACKAGES.map((p) => ({
+      id: p.id,
+      credits: p.credits,
+      priceUsdCents: p.priceUsdCents,
+      label: p.label,
+      active: true,
+    }));
+  }
+
+  async verifyWebhook(payload: unknown, signature?: string, requestId?: string): Promise<boolean> {
+    if (!env.MERCADOPAGO_WEBHOOK_SECRET) return false;
+    const body = payload as { data?: { id?: string } };
+    const paymentId = body.data?.id;
+    if (!paymentId || !signature) return false;
+    const parts = Object.fromEntries(signature.split(',').map((part) => {
+      const [key, value] = part.trim().split('=');
+      return [key, value];
+    }));
+    const manifest = `id:${paymentId};request-id:${requestId ?? ''};ts:${parts.ts};`;
+    const expected = createHmac('sha256', env.MERCADOPAGO_WEBHOOK_SECRET).update(manifest).digest('hex');
+    return parts.v1 === expected;
+  }
+}
+
+export const payments: PaymentProvider = env.PAYMENTS_MODE === 'mercadopago'
+  ? new MercadoPagoProvider()
+  : new DemoPaymentProvider();

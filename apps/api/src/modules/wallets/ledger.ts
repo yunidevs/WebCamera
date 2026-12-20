@@ -2,6 +2,10 @@ import { prisma } from '../../infrastructure/prisma.js';
 import type { TransactionType } from '@vynk/types';
 import { HttpError } from '../../middleware/error.js';
 
+export function completeBillableMinutes(elapsedSeconds: number) {
+  return Math.max(0, Math.floor(elapsedSeconds / 60));
+}
+
 export async function getOrCreateWallet(userId: string) {
   return prisma.wallet.upsert({
     where: { userId },
@@ -103,6 +107,98 @@ export async function releaseReservation(userId: string, amount: number, referen
       },
     });
   });
+}
+
+export async function chargeBillingInterval(params: {
+  requesterId: string;
+  creatorId: string;
+  privateSessionId: string;
+  credits: number;
+  intervalStart: Date;
+  intervalEnd: Date;
+  secondsBilled: number;
+  commissionPercent: number;
+}) {
+  if (params.credits <= 0) return { charged: 0, creatorShare: 0, commission: 0 };
+  const idempotencyKey = `billing:${params.privateSessionId}:${params.intervalEnd.toISOString()}`;
+  const existing = await prisma.privateSessionBillingRecord.findUnique({ where: { idempotencyKey } });
+  if (existing) return { charged: existing.creditsBilled, creatorShare: 0, commission: 0 };
+
+  return prisma.$transaction(async (tx) => {
+    const requester = await tx.wallet.findUnique({ where: { userId: params.requesterId } });
+    if (!requester || requester.balance < params.credits) {
+      throw new HttpError(402, 'INSUFFICIENT_CREDITS', 'Insufficient credits for the next billing interval');
+    }
+
+    await tx.wallet.update({
+      where: { id: requester.id },
+      data: {
+        balance: { decrement: params.credits },
+        pending: { decrement: Math.min(requester.pending, params.credits) },
+      },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId: requester.id,
+        type: 'SESSION_CHARGE',
+        amount: -params.credits,
+        balanceAfter: requester.balance - params.credits,
+        reference: params.privateSessionId,
+        idempotencyKey,
+      },
+    });
+
+    const commission = Math.round((params.credits * params.commissionPercent) / 100);
+    const creatorShare = params.credits - commission;
+    const creator = await tx.wallet.upsert({
+      where: { userId: params.creatorId },
+      create: { userId: params.creatorId, balance: 0, pending: 0 },
+      update: {},
+    });
+    const creatorUpdated = await tx.wallet.update({
+      where: { id: creator.id },
+      data: { balance: { increment: creatorShare } },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId: creator.id,
+        type: 'CREATOR_EARNING',
+        amount: creatorShare,
+        balanceAfter: creatorUpdated.balance,
+        reference: params.privateSessionId,
+        idempotencyKey: `${idempotencyKey}:earning`,
+      },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId: requester.id,
+        type: 'PLATFORM_COMMISSION',
+        amount: -commission,
+        balanceAfter: requester.balance - params.credits,
+        reference: params.privateSessionId,
+        idempotencyKey: `${idempotencyKey}:commission`,
+        metadata: { creatorShare, commissionPercent: params.commissionPercent },
+      },
+    });
+    await tx.privateSessionBillingRecord.create({
+      data: {
+        privateSessionId: params.privateSessionId,
+        intervalStart: params.intervalStart,
+        intervalEnd: params.intervalEnd,
+        secondsBilled: params.secondsBilled,
+        creditsBilled: params.credits,
+        idempotencyKey,
+      },
+    });
+    await tx.privateSession.update({
+      where: { id: params.privateSessionId },
+      data: {
+        billedCredits: { increment: params.credits },
+        lastBilledAt: params.intervalEnd,
+      },
+    });
+    return { charged: params.credits, creatorShare, commission };
+  }, { isolationLevel: 'Serializable' });
 }
 
 /** Charge reserved credits: decrement balance+pending, write SESSION_CHARGE + splits. */

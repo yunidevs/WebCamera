@@ -4,10 +4,14 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GoogleButton } from "@/components/GoogleButton";
+import { LocaleSelect } from "@/components/Nav";
+import { Logo } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
+import { useT } from "@/lib/i18n";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { t } = useT();
   const user = useAuth((s) => s.user);
   const loading = useAuth((s) => s.loading);
 
@@ -17,14 +21,15 @@ export default function RegisterPage() {
 
   return (
     <main className="safe-y relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-5 py-10">
-      <div className="pointer-events-none absolute -top-32 h-[420px] w-[620px] rounded-full bg-primary/15 blur-[120px]" />
-      <div className="relative w-full max-w-sm text-center">
-        <Link href="/" className="font-display text-3xl font-semibold">
-          VYNK
-        </Link>
-        <h1 className="mt-8 text-2xl font-semibold">Join VYNK and meet new people.</h1>
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[460px] w-[720px] -translate-x-1/2 rounded-full bg-primary/8 blur-[130px]" />
+      <div className="absolute right-4 top-4 z-10">
+        <LocaleSelect />
+      </div>
+      <div className="rise-in relative w-full max-w-sm rounded-[var(--radius-card)] border border-border bg-surface/92 p-6 text-center shadow-[var(--shadow-card)] sm:p-8">
+        <Logo className="text-3xl" />
+        <h1 className="font-display mt-10 text-3xl font-medium">{t("auth.joinTitle")}</h1>
         <p className="mt-2 text-sm text-text-dim">
-          Free 1:1 video calls with people from around the world.
+          {t("auth.registerSub")}
         </p>
 
         <div className="mt-8">
@@ -32,15 +37,15 @@ export default function RegisterPage() {
         </div>
 
         <p className="mt-6 text-xs leading-relaxed text-text-dim">
-          By continuing you agree to our{" "}
-          <a href="#" className="underline hover:text-text">Terms</a> and{" "}
-          <a href="#" className="underline hover:text-text">Privacy Policy</a>. VYNK is for adults 18+.
+          {t("auth.termsPrefix")}{" "}
+          <a href="#" className="underline hover:text-text">{t("auth.terms")}</a> {t("auth.and")}{" "}
+          <a href="#" className="underline hover:text-text">{t("auth.privacy")}</a>. {t("auth.adultsOnly")}
         </p>
 
         <p className="mt-6 text-sm text-text-dim">
-          Already have an account?{" "}
+          {t("auth.haveAccount")}{" "}
           <Link href="/login" className="font-medium text-primary-light hover:underline">
-            Sign in
+            {t("auth.signin")}
           </Link>
         </p>
       </div>

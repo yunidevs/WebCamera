@@ -8,7 +8,7 @@ import { prisma } from '../../infrastructure/prisma.js';
 import { RATE_TIERS, SOCKET_EVENTS, DEFAULT_PLATFORM_COMMISSION_PERCENT } from '@vynk/shared';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
-import { reserveCredits, releaseReservation, settleCharge, refund } from '../wallets/ledger.js';
+import { reserveCredits, releaseReservation, settleCharge, refund, chargeBillingInterval } from '../wallets/ledger.js';
 import { areBlocked } from '../blocks/routes.js';
 import { createLiveKitToken } from '../../infrastructure/livekit.js';
 import { getIo } from '../../infrastructure/socket.js';
@@ -16,6 +16,11 @@ import { getIo } from '../../infrastructure/socket.js';
 export const privateSessionsRouter: Router = Router();
 
 const RATE_MAP = { BASIC: RATE_TIERS.BASIC, STANDARD: RATE_TIERS.STANDARD, PREMIUM: RATE_TIERS.PREMIUM } as const;
+
+async function getPlatformCommissionPercent() {
+  const setting = await prisma.platformSetting.findUnique({ where: { key: 'platformCommissionPercent' } });
+  return typeof setting?.value === 'number' ? setting.value : env.PLATFORM_COMMISSION_PERCENT;
+}
 
 async function requireVerifiedAdult(userId: string) {
   const v = await prisma.userVerification.findUnique({ where: { userId } });
@@ -194,7 +199,11 @@ privateSessionsRouter.post('/:privateSessionId/token', requireAuth, async (req: 
   // Mark ACTIVE on first token issuance
   if (ps.status === 'RESERVED') {
     await prisma.$transaction(async (tx) => {
-      await tx.privateSession.update({ where: { id: ps.id }, data: { status: 'ACTIVE', startedAt: new Date() } });
+      const now = new Date();
+      await tx.privateSession.update({
+        where: { id: ps.id },
+        data: { status: 'ACTIVE', startedAt: now, billingStartedAt: now, lastBilledAt: now },
+      });
       await tx.session.update({ where: { id: ps.sessionId }, data: { status: 'ACTIVE', startedAt: new Date() } });
     });
     getIo()?.to(`psession:${ps.id}`).emit(SOCKET_EVENTS.PRIVATE_SESSION_STARTED, { privateSessionId: ps.id });
@@ -209,6 +218,59 @@ privateSessionsRouter.post('/:privateSessionId/token', requireAuth, async (req: 
   res.json({ token, url: env.LIVEKIT_URL, roomName: ps.session.roomName });
 });
 
+// Server-authoritative billing heartbeat; the browser must never calculate charges.
+privateSessionsRouter.post('/:privateSessionId/billing', requireAuth, async (req: Request, res: Response) => {
+  const { privateSessionId } = z.object({ privateSessionId: z.string().uuid() }).parse(req.params);
+  const ps = await prisma.privateSession.findUnique({ where: { id: privateSessionId } });
+  if (!ps || ps.requesterId !== req.userId) {
+    throw new HttpError(403, 'FORBIDDEN', 'Only the requester is billed');
+  }
+  if (ps.status !== 'ACTIVE') {
+    return res.json({ ok: true, billedCredits: ps.billedCredits, exhausted: false });
+  }
+
+  const intervalEnd = new Date();
+  const intervalStart = ps.lastBilledAt ?? ps.billingStartedAt ?? ps.startedAt ?? ps.createdAt;
+  const elapsedSeconds = Math.max(0, Math.floor((intervalEnd.getTime() - intervalStart.getTime()) / 1000));
+  const completeMinutes = Math.floor(elapsedSeconds / 60);
+  const credits = completeMinutes * ps.rateCreditsPerMinute;
+  if (credits <= 0) {
+    return res.json({ ok: true, billedCredits: ps.billedCredits, exhausted: false, elapsedSeconds });
+  }
+
+  const maxRemaining = ps.reservedCredits - ps.billedCredits;
+  const chargeCredits = Math.min(credits, maxRemaining);
+  if (chargeCredits <= 0) {
+    return res.json({ ok: true, billedCredits: ps.billedCredits, exhausted: true });
+  }
+
+  const wallet = await prisma.wallet.findUnique({ where: { userId: ps.requesterId } });
+  if (!wallet || wallet.balance < chargeCredits) {
+    return res.json({ ok: true, billedCredits: ps.billedCredits, exhausted: true });
+  }
+
+  const charged = await chargeBillingInterval({
+    requesterId: ps.requesterId,
+    creatorId: ps.creatorId,
+    privateSessionId: ps.id,
+    credits: chargeCredits,
+    intervalStart,
+    intervalEnd,
+    secondsBilled: completeMinutes * 60,
+    commissionPercent: await getPlatformCommissionPercent(),
+  });
+  const updated = await prisma.wallet.findUnique({ where: { userId: ps.requesterId } });
+  getIo()?.to(`user:${ps.requesterId}`).emit(SOCKET_EVENTS.WALLET_UPDATED, {
+    balance: updated?.balance ?? 0,
+    pending: updated?.pending ?? 0,
+  });
+  res.json({
+    ok: true,
+    billedCredits: ps.billedCredits + charged.charged,
+    exhausted: ps.billedCredits + charged.charged >= ps.reservedCredits,
+  });
+});
+
 // End private session → settle billing for elapsed time
 privateSessionsRouter.post('/:privateSessionId/end', requireAuth, async (req: Request, res: Response) => {
   const { privateSessionId } = z.object({ privateSessionId: z.string().uuid() }).parse(req.params);
@@ -221,9 +283,29 @@ privateSessionsRouter.post('/:privateSessionId/end', requireAuth, async (req: Re
   }
 
   const endedAt = new Date();
-  const startRef = ps.startedAt ?? ps.createdAt;
-  const elapsedMinutes = Math.max(0, Math.ceil((endedAt.getTime() - startRef.getTime()) / 60000));
-  const billableCredits = Math.min(ps.reservedCredits, ps.rateCreditsPerMinute * elapsedMinutes);
+  const intervalStart = ps.lastBilledAt ?? ps.billingStartedAt ?? ps.startedAt ?? ps.createdAt;
+  const elapsedSeconds = Math.max(0, Math.floor((endedAt.getTime() - intervalStart.getTime()) / 1000));
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+  let billableCredits = ps.billedCredits;
+
+  if (elapsedMinutes > 0) {
+    const remaining = ps.reservedCredits - ps.billedCredits;
+    const candidate = Math.min(elapsedMinutes * ps.rateCreditsPerMinute, remaining);
+    const wallet = await prisma.wallet.findUnique({ where: { userId: ps.requesterId } });
+    if (wallet && candidate > 0 && wallet.balance >= candidate) {
+      const charged = await chargeBillingInterval({
+        requesterId: ps.requesterId,
+        creatorId: ps.creatorId,
+        privateSessionId: ps.id,
+        credits: candidate,
+        intervalStart,
+        intervalEnd: endedAt,
+        secondsBilled: elapsedMinutes * 60,
+        commissionPercent: await getPlatformCommissionPercent(),
+      });
+      billableCredits += charged.charged;
+    }
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.privateSession.update({
@@ -237,21 +319,8 @@ privateSessionsRouter.post('/:privateSessionId/end', requireAuth, async (req: Re
     });
   });
 
-  if (billableCredits > 0) {
-    const commission = env.PLATFORM_COMMISSION_PERCENT;
-    await settleCharge({
-      requesterId: ps.requesterId,
-      creatorId: ps.creatorId,
-      credits: billableCredits,
-      reference: ps.id,
-      commissionPercent: commission,
-    });
-    // Release unused reservation remainder
-    const unused = ps.reservedCredits - billableCredits;
-    if (unused > 0) await releaseReservation(ps.requesterId, unused, `${ps.id}:unused`);
-  } else {
-    await releaseReservation(ps.requesterId, ps.reservedCredits, `${ps.id}:full-release`);
-  }
+  const unused = ps.reservedCredits - billableCredits;
+  if (unused > 0) await releaseReservation(ps.requesterId, unused, `${ps.id}:unused`);
 
   getIo()?.to(`psession:${ps.id}`).emit(SOCKET_EVENTS.PRIVATE_SESSION_ENDED, { privateSessionId: ps.id, billedCredits: billableCredits });
   res.json({ ok: true, billedCredits: billableCredits, elapsedMinutes });

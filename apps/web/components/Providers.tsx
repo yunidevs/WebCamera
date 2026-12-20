@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { initNetworkDetection, useNetStore } from "@/lib/network";
+import { initI18n } from "@/lib/i18n";
+import { getSocket, SOCKET_EVENTS } from "@/lib/socket";
 
 // Refresh the session well before the 15-minute access token expires so the
 // user never hits a 401 mid-session. Rotation + the backend reuse window make
@@ -37,6 +39,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
       });
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(t);
+  }, [userId]);
+
+  // i18n: <html lang> + localized zod error map — once.
+  useEffect(() => {
+    initI18n();
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    const socket = getSocket();
+    const onWallet = ({ balance, pending }: { balance: number; pending: number }) => {
+      const current = useAuth.getState().user;
+      if (current) useAuth.getState().setUser({ ...current, wallet: { balance, pending } });
+    };
+    socket.on(SOCKET_EVENTS.WALLET_UPDATED, onWallet);
+    return () => { socket.off(SOCKET_EVENTS.WALLET_UPDATED, onWallet); };
   }, [userId]);
 
   // Network-quality detection (navigator.connection + latency probe) — once.

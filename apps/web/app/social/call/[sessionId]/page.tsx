@@ -9,14 +9,16 @@ import { ReportDialog } from "@/components/ReportDialog";
 import { useSocket, SOCKET_EVENTS } from "@/lib/socket";
 import { api } from "@/lib/api";
 import { getCallPartner } from "@/lib/callPartner";
+import { useT } from "@/lib/i18n";
 
 export default function CallPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = use(params);
   const router = useRouter();
+  const { t } = useT();
   const socket = useSocket();
   const [showChat, setShowChat] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [partner, setPartner] = useState<{ id: string | null; name: string | null }>({ id: null, name: null });
+  const [partner, setPartner] = useState<{ id: string | null; name: string | null; avatarUrl: string | null; gender: string | null }>({ id: null, name: null, avatarUrl: null, gender: null });
   const [leaving, setLeaving] = useState(false);
 
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,7 +65,7 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
     return (
       <AuthGuard>
         <div className="flex h-[100dvh] items-center justify-center bg-bg">
-          <p className="text-text-dim">La llamada ha terminado.</p>
+          <p className="text-text-dim">{t("call.endedNotice")}</p>
         </div>
       </AuthGuard>
     );
@@ -76,6 +78,8 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
           sessionId={sessionId}
           tokenEndpoint={`/calls/${sessionId}/token`}
           partnerName={partner.name ?? undefined}
+          partnerAvatarUrl={partner.avatarUrl}
+          partnerGender={partner.gender}
           showNext
           onNext={() => void handleNext()}
           onEnded={() => void endSession(false)}
@@ -85,7 +89,7 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
         <button
           onClick={() => setShowChat((v) => !v)}
           aria-label="Chat"
-          className="absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/70"
+          className="focus-ring absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/65"
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
         </button>

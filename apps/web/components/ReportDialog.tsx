@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { Button, Field, Input } from "@/components/ui";
+import { useT, type TranslationKey } from "@/lib/i18n";
+import { Button, Field, Textarea } from "@/components/ui";
 import type { ReportCategory } from "@vynk/types";
 
-const CATEGORIES: { value: ReportCategory; label: string }[] = [
-  { value: "HARASSMENT", label: "Harassment" },
-  { value: "SPAM", label: "Spam" },
-  { value: "INAPPROPRIATE_CONTENT", label: "Inappropriate content" },
-  { value: "FRAUD", label: "Fraud" },
-  { value: "UNDERAGE", label: "Underage user" },
-  { value: "OTHER", label: "Other" },
+const CATEGORIES: { value: ReportCategory; key: TranslationKey }[] = [
+  { value: "HARASSMENT", key: "report.harassment" },
+  { value: "SPAM", key: "report.spam" },
+  { value: "INAPPROPRIATE_CONTENT", key: "report.inappropriate" },
+  { value: "FRAUD", key: "report.fraud" },
+  { value: "UNDERAGE", key: "report.underage" },
+  { value: "OTHER", key: "report.other" },
 ];
 
 export function ReportDialog({
@@ -25,6 +26,7 @@ export function ReportDialog({
   reportedUserId: string;
   sessionId?: string;
 }) {
+  const { t } = useT();
   const [category, setCategory] = useState<ReportCategory>("HARASSMENT");
   const [description, setDescription] = useState("");
   const [done, setDone] = useState(false);
@@ -38,44 +40,43 @@ export function ReportDialog({
       await api.post("/reports", { reportedUserId, category, description, sessionId });
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to submit report");
+      setError(e instanceof Error ? e.message : t("report.failed"));
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <div className="safe-y safe-x max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-surface p-5 sm:rounded-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[var(--z-overlay)] flex items-end justify-center bg-black/70 backdrop-blur-sm p-0 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="safe-y safe-x rise-in max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[1.5rem] border border-border bg-surface p-5 shadow-[var(--shadow-lift)] sm:rounded-[var(--radius-card)] sm:p-6" onClick={(e) => e.stopPropagation()}>
         {done ? (
           <>
-            <h2 className="text-xl font-bold">Report submitted</h2>
-            <p className="mt-2 text-sm text-text-dim">Our moderation team will review it shortly.</p>
-            <Button className="mt-4 w-full" onClick={onClose}>Close</Button>
+            <h2 className="font-display text-xl font-medium">{t("report.submitted")}</h2>
+            <p className="mt-2 text-sm text-text-dim">{t("report.reviewSoon")}</p>
+            <Button className="mt-4 w-full" onClick={onClose}>{t("common.close")}</Button>
           </>
         ) : (
           <>
-            <h2 className="text-xl font-bold">Report user</h2>
+            <h2 className="font-display text-xl font-medium">{t("report.title")}</h2>
             <div className="mt-4 space-y-4">
-              <Field label="Category">
+              <Field label={t("report.category")}>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ReportCategory)}
-                  className="w-full rounded-xl border border-border bg-surface-2 px-4 py-2.5"
+                  className="focus-ring w-full rounded-2xl border border-border bg-surface-2 px-4 py-3 text-base transition-colors hover:border-border-strong focus:border-primary-light/70"
                 >
-                  {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{t(c.key)}</option>)}
                 </select>
               </Field>
-              <Field label="Describe what happened (min 10 chars)">
-                <textarea
+              <Field label={t("report.describe")}>
+                <Textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
-                  className="w-full rounded-xl border border-border bg-surface-2 px-4 py-2.5"
                 />
               </Field>
               {error && <p className="text-sm text-danger">{error}</p>}
               <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
-                <Button className="flex-1" onClick={() => void submit()} disabled={description.length < 10}>Submit</Button>
+                <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+                <Button className="flex-1" onClick={() => void submit()} disabled={description.length < 10}>{t("common.submit")}</Button>
               </div>
             </div>
           </>

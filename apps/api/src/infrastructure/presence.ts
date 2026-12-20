@@ -2,13 +2,35 @@ import { redis } from './redis.js';
 
 const socksKey = (userId: string) => `presence:socks:${userId}`;
 const callKey = (userId: string) => `presence:call:${userId}`;
+const PRESENCE_TTL_SECONDS = 90;
 
 export async function markOnline(userId: string, socketId: string) {
   await redis.sadd(socksKey(userId), socketId);
+  await redis.expire(socksKey(userId), PRESENCE_TTL_SECONDS);
 }
 
 export async function markOffline(userId: string, socketId: string) {
   await redis.srem(socksKey(userId), socketId);
+}
+
+export async function refreshOnline(userId: string) {
+  await redis.expire(socksKey(userId), PRESENCE_TTL_SECONDS);
+}
+
+export async function expireExistingPresence() {
+  let cursor = '0';
+  do {
+    const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'presence:socks:*', 'COUNT', 100);
+    if (keys.length > 0) {
+      const pipeline = redis.pipeline();
+      for (const key of keys) pipeline.expire(key, PRESENCE_TTL_SECONDS);
+      const results = await pipeline.exec();
+      for (const result of results ?? []) {
+        if (result[0]) throw result[0];
+      }
+    }
+    cursor = nextCursor;
+  } while (cursor !== '0');
 }
 
 export async function setInCall(userId: string, on: boolean) {

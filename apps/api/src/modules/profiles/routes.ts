@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { profileUpdateSchema, preferencesSchema, paginationSchema } from '@vynk/validation';
+import { profileUpdateSchema, preferencesSchema, paginationSchema, discoveryFilterSchema } from '@vynk/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
@@ -100,23 +100,61 @@ profilesRouter.patch('/preferences', requireAuth, validateBody(preferencesSchema
 });
 
 // Public discovery — social profiles only, excludes private creators unless opted in separately
-profilesRouter.get('/', requireAuth, validateQuery(paginationSchema), async (req: Request, res: Response) => {
-  const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
-  const where = {
-    isPublic: true,
-    user: { status: 'ACTIVE', role: { in: ['USER' as const, 'CREATOR' as const] }, onboardingCompleted: true, age: { gte: 18 } },
+profilesRouter.get('/', requireAuth, validateQuery(discoveryFilterSchema), async (req: Request, res: Response) => {
+  const { page, pageSize, gender, online, ageMin, ageMax, country, q } =
+    req.query as unknown as {
+      page: number; pageSize: number; gender: 'ALL' | 'MALE' | 'FEMALE';
+      online: 'ALL' | 'ONLINE'; ageMin?: number; ageMax?: number; country?: string; q?: string;
+    };
+
+  const me = await prisma.user.findUnique({
+    where: { id: req.userId },
+    select: { interestedIn: true, preferences: { select: { matchingCountries: true, matchingLanguages: true } } },
+  });
+  const preferredGender = gender === 'ALL'
+    ? (me?.interestedIn?.length ? me.interestedIn : undefined)
+    : [gender];
+  const ageFilter = {
+    gte: ageMin ?? 18,
+    ...(ageMax ? { lte: ageMax } : {}),
   };
-  const [items, total] = await Promise.all([
+  const countryFilter = country?.toUpperCase()
+    ?? (me?.preferences?.matchingCountries?.length ? { in: me.preferences.matchingCountries } : undefined);
+
+  const where: any = {
+    isPublic: true,
+    ...(q ? {
+      OR: [
+        { displayName: { contains: q, mode: 'insensitive' } },
+        { username: { contains: q, mode: 'insensitive' } },
+        { bio: { contains: q, mode: 'insensitive' } },
+      ],
+    } : {}),
+    ...(countryFilter ? { country: typeof countryFilter === 'string' ? countryFilter : countryFilter } : {}),
+    user: {
+      id: { not: req.userId },
+      status: 'ACTIVE',
+      role: { in: ['USER' as const, 'CREATOR' as const] },
+      onboardingCompleted: true,
+      age: ageFilter,
+      ...(preferredGender ? { gender: { in: preferredGender } } : {}),
+    },
+  };
+  const [matched, totalMatched] = await Promise.all([
     prisma.profile.findMany({
       where,
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      take: 5000,
       include: { user: { select: { id: true, role: true, age: true, gender: true } } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.profile.count({ where }),
   ]);
-  const presence = await getPresence(items.map((p) => p.user.id));
+  const presence = await getPresence(matched.map((p) => p.user.id));
+  const present = online === 'ONLINE'
+    ? matched.filter((p) => presence.get(p.user.id)?.online)
+    : matched;
+  const total = online === 'ONLINE' ? present.length : totalMatched;
+  const items = present.slice((page - 1) * pageSize, page * pageSize);
   res.json({
     items: items.map((p) => {
       const pres = presence.get(p.user.id) ?? { online: false, inCall: false };

@@ -2,16 +2,20 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AuthGuard, Button, Card, Field, Input } from "@/components/ui";
+import { AuthGuard, Button, Card, Field, Input, Textarea } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import { Avatar, AVATAR_PRESETS, avatarSrc } from "@/components/Avatar";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useNetStore, type NetOverride } from "@/lib/network";
+import { useT, useLocaleStore, type Locale, type TranslationKey } from "@/lib/i18n";
 import { Camera, Check } from "lucide-react";
 
 function SettingsInner() {
   const params = useSearchParams();
+  const { t } = useT();
+  const locale = useLocaleStore((s) => s.locale);
+  const setLocale = useLocaleStore((s) => s.setLocale);
   const user = useAuth((s) => s.user);
   const fetchMe = useAuth((s) => s.fetchMe);
   const [tab, setTab] = useState(params.get("tab") ?? "profile");
@@ -54,11 +58,11 @@ function SettingsInner() {
     const f = e.target.files?.[0];
     if (!f) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
-      setError("Only JPG, PNG or WebP images are allowed.");
+      setError(t("onb.onlyImages"));
       return;
     }
     if (f.size > 5 * 1024 * 1024) {
-      setError("Image must be under 5 MB.");
+      setError(t("onb.imageTooBig"));
       return;
     }
     setError("");
@@ -97,10 +101,10 @@ function SettingsInner() {
       });
       await api.patch("/profiles/preferences", { socialEnabled });
       await api.patch("/auth/matching-preferences", { gender, interestedIn });
-      setMsg("Saved.");
+      setMsg(t("common.saved"));
       await fetchMe();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not save");
+      setError(e instanceof ApiError ? e.message : t("settings.couldNotSave"));
     }
   }
 
@@ -109,7 +113,10 @@ function SettingsInner() {
     setBlocks((b) => b.filter((x) => x.userId !== userId));
   }
 
-  const tabs = ["profile", "privacy"];
+  const tabs: { id: string; key: TranslationKey }[] = [
+    { id: "profile", key: "settings.tabProfile" },
+    { id: "privacy", key: "settings.tabPrivacy" },
+  ];
 
   const shownAvatar = avatarPreview ?? avatarSrc(avatarPick ?? avatarUrl);
 
@@ -117,10 +124,19 @@ function SettingsInner() {
     <div className="min-h-[100dvh]">
       <Nav />
       <main className="safe-y mx-auto max-w-2xl px-4 py-6 sm:py-8">
-        <h1 className="mb-6 font-display text-3xl font-semibold">Settings</h1>
-        <div className="mb-5 flex gap-2">
-          {tabs.map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`inline-flex min-h-11 items-center rounded-full px-5 text-sm capitalize transition ${tab === t ? "bg-primary text-white" : "border border-border text-text-dim hover:text-text"}`}>{t}</button>
+        <h1 className="mb-6 font-display text-4xl font-medium tracking-tight">{t("settings.title")}</h1>
+        <div className="mb-6 inline-flex rounded-full border border-border bg-surface-2 p-1">
+          {tabs.map(({ id, key }) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              aria-pressed={tab === id}
+              className={`focus-ring min-h-10 rounded-full px-5 text-sm font-medium transition-all duration-200 ${
+                tab === id ? "bg-surface-3 text-text shadow-sm" : "text-text-dim hover:text-text"
+              }`}
+            >
+              {t(key)}
+            </button>
           ))}
         </div>
         {msg && <p className="mb-4 text-sm text-success">{msg}</p>}
@@ -132,26 +148,26 @@ function SettingsInner() {
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
               <div className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shownAvatar} alt="Profile" className="h-28 w-28 rounded-full object-cover ring-2 ring-primary/40" />
+                <img src={shownAvatar} alt={t("settings.profilePhoto")} className="h-28 w-28 rounded-full object-cover ring-2 ring-primary-light/50" />
                 <button
                   onClick={() => fileRef.current?.click()}
                   className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-lg transition hover:bg-primary-light"
-                  aria-label="Change photo"
+                  aria-label={t("settings.changePhoto")}
                 >
                   <Camera size={15} />
                 </button>
               </div>
               <div className="flex-1 text-center sm:text-left">
                 <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pickAvatarFile} />
-                <p className="text-sm font-medium">Profile photo</p>
-                <p className="mt-0.5 text-xs text-text-dim">JPG, PNG or WebP, up to 5 MB.</p>
+                <p className="text-sm font-medium">{t("settings.profilePhoto")}</p>
+                <p className="mt-0.5 text-xs text-text-dim">{t("settings.photoHint")}</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
                   {(["male", "female"] as const).map((k) => (
                     <button
                       key={k}
                       onClick={() => { setAvatarPick(AVATAR_PRESETS[k]); setAvatarFile(null); setAvatarPreview(null); }}
                       className={`relative h-11 w-11 overflow-hidden rounded-full ring-2 transition ${avatarPick === AVATAR_PRESETS[k] ? "ring-primary-light" : "ring-transparent hover:ring-primary/50"}`}
-                      title={`Avatar ${k}`}
+                      title={`${t("settings.avatar")} ${k}`}
                     >
                       <Avatar src={AVATAR_PRESETS[k]} name={k} className="h-full w-full" />
                       {avatarPick === AVATAR_PRESETS[k] && (
@@ -162,7 +178,7 @@ function SettingsInner() {
                   <button
                     onClick={() => { setAvatarPick(AVATAR_PRESETS.default); setAvatarFile(null); setAvatarPreview(null); }}
                     className={`relative h-11 w-11 overflow-hidden rounded-full ring-2 transition ${avatarPick === AVATAR_PRESETS.default ? "ring-primary-light" : "ring-transparent hover:ring-primary/50"}`}
-                    title="Default avatar"
+                    title={t("settings.defaultAvatar")}
                   >
                     <Avatar src={AVATAR_PRESETS.default} name="default" className="h-full w-full" />
                   </button>
@@ -170,37 +186,37 @@ function SettingsInner() {
               </div>
             </div>
 
-            <Field label="Display name"><Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
-            <Field label="Username"><Input value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
-            <Field label="Bio"><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-3 text-base" /></Field>
+            <Field label={t("settings.displayName")}><Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
+            <Field label={t("settings.username")}><Input value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
+            <Field label={t("settings.bio")}><Textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} /></Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Country"><Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
-              <Field label="Languages"><Input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
+              <Field label={t("settings.country")}><Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
+              <Field label={t("settings.languages")}><Input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="I am">
-                <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full rounded-xl border border-border bg-surface-2 px-4 py-3 text-base">
-                  <option value="MALE">Man</option>
-                  <option value="FEMALE">Woman</option>
+              <Field label={t("settings.iAm")}>
+                <select value={gender} onChange={(e) => setGender(e.target.value)} className="focus-ring w-full rounded-2xl border border-border bg-surface-2 px-4 py-3 text-base transition-colors hover:border-border-strong focus:border-primary-light/70">
+                  <option value="MALE">{t("onb.man")}</option>
+                  <option value="FEMALE">{t("onb.woman")}</option>
                 </select>
               </Field>
-              <Field label="I want to meet">
+              <Field label={t("settings.wantToMeet")}>
                 <div className="flex gap-2">
                   {(["MALE", "FEMALE"] as const).map((g) => (
                     <button
                       key={g}
                       type="button"
                       onClick={() => setInterestedIn((prev) => prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g])}
-                      className={`flex-1 rounded-xl border px-3 py-2.5 text-sm transition ${interestedIn.includes(g) ? "border-primary-light bg-primary/20 text-text" : "border-border text-text-dim hover:text-text"}`}
+                      className={`focus-ring flex-1 rounded-2xl border px-3 py-2.5 text-sm transition ${interestedIn.includes(g) ? "border-primary-light/60 bg-primary-soft text-text" : "border-border text-text-dim hover:border-border-strong hover:text-text"}`}
                     >
-                      {g === "MALE" ? "Men" : "Women"}
+                      {g === "MALE" ? t("settings.men") : t("settings.women")}
                     </button>
                   ))}
                 </div>
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> Public profile — visible in Discover</label>
-            <Button onClick={() => void saveProfile()}>Save changes</Button>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> {t("settings.publicProfile")}</label>
+            <Button onClick={() => void saveProfile()}>{t("settings.saveChanges")}</Button>
           </Card>
         )}
 
@@ -208,32 +224,54 @@ function SettingsInner() {
           <div className="space-y-4">
             <Card className="space-y-4">
               <label className="flex items-center justify-between text-sm">
-                <span>Appear in VYNK Social discovery</span>
+                <span>{t("settings.appearInSocial")}</span>
                 <input type="checkbox" checked={socialEnabled} onChange={(e) => setSocialEnabled(e.target.checked)} />
               </label>
               <label className="flex items-center justify-between text-sm">
-                <span>Public profile</span>
+                <span>{t("settings.publicProfileShort")}</span>
                 <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
               </label>
-              <Button variant="secondary" onClick={() => void saveProfile()}>Save privacy</Button>
+              <Button variant="secondary" onClick={() => void saveProfile()}>{t("settings.savePrivacy")}</Button>
             </Card>
             <Card className="space-y-4">
               <div>
-                <h2 className="text-sm font-semibold">Connection quality</h2>
+                <h2 className="text-sm font-semibold">{t("settings.language")}</h2>
                 <p className="mt-0.5 text-xs text-text-dim">
-                  Controls image loading, video quality and call bandwidth. Auto uses your detected connection.
+                  {locale === "es" ? "Elige el idioma de la aplicación. Se aplica al instante." : "Choose the app language. Applies instantly."}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {([["es", "🇪🇸 Español"], ["en", "🇺🇸 English"]] as const).map(([l, label]) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLocale(l as Locale)}
+                    className={`focus-ring flex min-h-11 items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-medium transition ${
+                      locale === l ? "border-primary-light/60 bg-primary-soft text-text" : "border-border text-text-dim hover:border-border-strong hover:text-text"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Card>
+            <Card className="space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold">{t("settings.connectionQuality")}</h2>
+                <p className="mt-0.5 text-xs text-text-dim">
+                  {t("settings.connectionHint")}
                 </p>
               </div>
               <NetModePicker />
             </Card>
             <Card>
-              <h2 className="mb-3 text-sm font-semibold">Blocked users</h2>
-              {blocks.length === 0 ? <p className="text-sm text-text-dim">No blocked users.</p> : (
+              <h2 className="mb-3 text-sm font-semibold">{t("settings.blockedUsers")}</h2>
+              {blocks.length === 0 ? <p className="text-sm text-text-dim">{t("settings.noBlocked")}</p> : (
                 <ul className="divide-y divide-border">
                   {blocks.map((b) => (
                     <li key={b.userId} className="flex items-center justify-between py-3">
                       <span>{b.displayName ?? b.username ?? b.userId}</span>
-                      <Button variant="ghost" onClick={() => void unblock(b.userId)}>Unblock</Button>
+                      <Button variant="ghost" onClick={() => void unblock(b.userId)}>{t("settings.unblock")}</Button>
                     </li>
                   ))}
                 </ul>
@@ -246,17 +284,20 @@ function SettingsInner() {
   );
 }
 
-const NET_OPTIONS: { value: NetOverride; label: string; hint: string }[] = [
-  { value: "auto", label: "Auto", hint: "Detect automatically" },
-  { value: "good", label: "Good", hint: "Full quality" },
-  { value: "limited", label: "Limited", hint: "Lower image & video quality" },
-  { value: "extreme", label: "Data saver", hint: "Minimal bandwidth, audio priority" },
+const NET_OPTIONS: { value: NetOverride; labelKey: TranslationKey; hintKey: TranslationKey }[] = [
+  { value: "auto", labelKey: "settings.netAuto", hintKey: "settings.netAutoHint" },
+  { value: "good", labelKey: "settings.netGood", hintKey: "settings.netGoodHint" },
+  { value: "limited", labelKey: "settings.netLimited", hintKey: "settings.netLimitedHint" },
+  { value: "extreme", labelKey: "settings.netSaver", hintKey: "settings.netSaverHint" },
 ];
 
 function NetModePicker() {
+  const { t } = useT();
   const override = useNetStore((s) => s.override);
   const detected = useNetStore((s) => s.detected);
   const setOverride = useNetStore((s) => s.setOverride);
+  const levelKey: TranslationKey =
+    detected === "good" ? "settings.detectedGood" : detected === "limited" ? "settings.detectedLimited" : "settings.detectedSlow";
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {NET_OPTIONS.map((o) => (
@@ -264,16 +305,16 @@ function NetModePicker() {
           key={o.value}
           type="button"
           onClick={() => setOverride(o.value)}
-          className={`rounded-xl border px-3 py-2.5 text-left transition ${
-            override === o.value ? "border-primary-light bg-primary/20" : "border-border hover:border-primary/40"
+          className={`focus-ring rounded-2xl border px-3 py-3 text-left transition ${
+            override === o.value ? "border-primary-light/60 bg-primary-soft" : "border-border hover:border-border-strong"
           }`}
         >
-          <span className="block text-sm font-medium">{o.label}</span>
-          <span className="mt-0.5 block text-[11px] leading-tight text-text-dim">{o.hint}</span>
+          <span className="block text-sm font-medium">{t(o.labelKey)}</span>
+          <span className="mt-0.5 block text-[11px] leading-tight text-text-dim">{t(o.hintKey)}</span>
         </button>
       ))}
       <p className="col-span-full text-[11px] text-text-dim">
-        Detected: {detected === "good" ? "good" : detected === "limited" ? "limited" : "very slow"} connection.
+        {t("settings.detected", { level: t(levelKey) })}
       </p>
     </div>
   );

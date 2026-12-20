@@ -111,6 +111,7 @@ model UserPreferences {
   privateEnabled     Boolean  @default(false)
   showCountry        Boolean  @default(true)
   notificationsEnabled Boolean @default(true)
+  locale             String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -256,14 +257,32 @@ model PrivateSession {
   billedCredits  Int      @default(0)
   status        String   @default("RESERVED") // RESERVED | ACTIVE | SETTLED | CANCELLED | DISPUTED
   startedAt     DateTime?
+  billingStartedAt DateTime?
+  billingPausedAt  DateTime?
+  lastBilledAt     DateTime?
   endedAt       DateTime?
   settledAt     DateTime?
   createdAt     DateTime @default(now())
   session       Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   request       PrivateSessionRequest? @relation(fields: [requestId], references: [id])
+  billingRecords PrivateSessionBillingRecord[]
 
   @@index([status])
   @@index([creatorId])
+}
+
+model PrivateSessionBillingRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  privateSessionId String  @db.Uuid
+  intervalStart   DateTime
+  intervalEnd     DateTime
+  secondsBilled   Int
+  creditsBilled   Int
+  idempotencyKey  String   @unique
+  createdAt       DateTime @default(now())
+  privateSession  PrivateSession @relation(fields: [privateSessionId], references: [id], onDelete: Cascade)
+
+  @@index([privateSessionId, createdAt])
 }
 
 // ---------- Wallets & ledger ----------
@@ -331,14 +350,44 @@ model PaymentOrder {
   packageId   String
   credits     Int
   amountUsdCents Int
-  status      String   @default("PENDING") // PENDING | COMPLETED | FAILED | REFUNDED
+  currency    String   @default("UYU")
+  status      String   @default("PENDING") // PENDING | COMPLETED | FAILED | EXPIRED | REFUNDED | CHARGEBACK
   provider    String   @default("demo")
   providerRef String?
+  externalReference String? @unique
+  expiresAt   DateTime?
+  webhookCount Int      @default(0)
   createdAt   DateTime @default(now())
   completedAt DateTime?
+  events      PaymentEvent[]
 
   @@index([userId])
   @@index([status])
+}
+
+model PaymentEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  provider  String
+  eventType String
+  providerEventId String?
+  payloadHash String
+  processed Boolean @default(false)
+  createdAt DateTime @default(now())
+  order     PaymentOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerEventId])
+  @@index([orderId, createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@index([updatedAt])
 }
 
 model Payout {

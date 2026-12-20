@@ -1,21 +1,53 @@
 @import "tailwindcss";
 
 @theme {
-  /* VYNK palette — charcoal, warm white, wine/burgundy, dusty pink */
-  --color-bg: #0d0b10;
-  --color-surface: #16131b;
-  --color-surface-2: #1f1a26;
-  --color-border: #2e2637;
-  --color-primary: #8e2a4e;
-  --color-primary-light: #d99aa9;
-  --color-accent: #5c1a2e;
-  --color-gold: #c9a27a;
-  --color-danger: #e5484d;
-  --color-success: #4ade80;
-  --color-text: #f5f0ea;
-  --color-text-dim: #ab9f9a;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
+  --color-bg: #090d14;
+  --color-surface: #0e1420;
+  --color-surface-2: #141d2b;
+  --color-surface-3: #1b2638;
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(167, 179, 198, 0.2);
+
+  --color-primary: #536dff;
+  --color-primary-strong: #405ae8;
+  --color-primary-light: #7790ff;
+  --color-primary-soft: rgba(83, 109, 255, 0.16);
+  --color-ultraviolet: #b5a1ff;
+  --color-online: #00d6c9;
+
+  --color-danger: #f05e70;
+  --color-success: #35cf8a;
+  --color-warning: #f2bf57;
+
+  --color-text: #f5f8ff;
+  --color-text-dim: #a7b3c6;
+  --color-text-faint: #75849b;
+  --color-text-disabled: #536176;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --spacing: 0.25rem;
+  --radius-card: 1rem;
+  --radius-control: 0.75rem;
+
+  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.025) inset, 0 12px 32px -24px rgba(0, 0, 0, 0.72);
+  --shadow-lift: 0 20px 48px -30px rgba(0, 0, 0, 0.85);
+  --shadow-glow-primary: 0 10px 32px -20px rgba(83, 109, 255, 0.65);
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-navigation: 40;
+  --z-overlay: 60;
+  --z-toast: 80;
+}
+
+html {
+  color-scheme: dark;
 }
 
 body {
@@ -23,6 +55,54 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-primary);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+.font-display em {
+  font-style: italic;
+  font-weight: 500;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+/* Fine scrollbar, unobtrusive */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::selection {
+  background: rgba(83, 109, 255, 0.32);
+  color: var(--color-text);
+}
+
+/* Accessible focus ring used across interactive elements */
+.focus-ring:focus-visible {
+  outline: 2px solid var(--color-primary-light);
+  outline-offset: 2px;
 }
 
 /* Safe-area helpers for immersive/full-screen surfaces (calls, modals) */
@@ -43,25 +123,51 @@ body {
 
 /* Gradient scrims used behind call controls */
 .scrim-top {
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.65), transparent);
+  background: linear-gradient(to bottom, rgba(5, 4, 7, 0.72), rgba(5, 4, 7, 0.25) 55%, transparent);
 }
 .scrim-bottom {
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.25) 45%, transparent);
+  background: linear-gradient(to top, rgba(5, 4, 7, 0.82), rgba(5, 4, 7, 0.3) 50%, transparent);
+}
+
+/* Photography treatment: consistent grade across profile imagery */
+.photo-grade {
+  filter: saturate(0.94) contrast(1.04) brightness(0.98);
 }
 
 /* Space reserved for the mobile bottom nav (set by BottomNav) */
 @media (max-width: 767px) {
   body.has-bottom-nav {
-    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
 
-.font-display {
-  font-family: var(--font-display);
+/* Subtle entrance for cards — cheap, respects reduced motion via media query below */
+@media (prefers-reduced-motion: no-preference) {
+  .rise-in {
+    animation: rise-in 0.5s var(--ease-out-expo) both;
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
-::selection {
-  background: rgba(142, 42, 78, 0.45);
+/* Live presence dot — soft breathing pulse */
+@keyframes presence-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 214, 201, 0.4); }
+  60% { box-shadow: 0 0 0 5px rgba(0, 214, 201, 0); }
+}
+.presence-dot {
+  animation: presence-pulse 2.4s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .presence-dot { animation: none; }
 }
 
 /* Low-bandwidth mode: shed non-essential animation work.

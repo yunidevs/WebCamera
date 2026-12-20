@@ -12,8 +12,22 @@ import {
   type RemoteTrackPublication,
   type RemoteParticipant,
 } from "livekit-client";
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  SkipForward,
+  Settings2,
+  PhoneOff,
+  Flag,
+  Repeat,
+} from "lucide-react";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui";
+import { Avatar } from "@/components/Avatar";
+import { useAuth } from "@/stores/auth";
 import { useNetStore, type NetMode } from "@/lib/network";
 import {
   useCallQuality,
@@ -36,7 +50,10 @@ type CallState =
 interface Props {
   sessionId: string;
   tokenEndpoint: string;
+  billingEndpoint?: string;
   partnerName?: string;
+  partnerAvatarUrl?: string | null;
+  partnerGender?: string | null;
   showNext?: boolean;
   onNext?: () => void;
   onEnded?: () => void;
@@ -62,12 +79,13 @@ function IconBtn({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`flex h-12 w-12 items-center justify-center rounded-full border transition active:scale-95 ${
+      aria-pressed={active === undefined ? undefined : !active}
+      className={`focus-ring flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 active:scale-90 ${
         danger
-          ? "border-red-500/50 bg-red-500/20 text-red-300 hover:bg-red-500/30"
+          ? "bg-danger text-white shadow-lg shadow-danger/40 hover:bg-red-500"
           : active === false
-            ? "border-white/20 bg-white/10 text-white/60 hover:bg-white/20"
-            : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+            ? "bg-danger/20 text-red-300 ring-1 ring-danger/50 hover:bg-danger/30"
+            : "bg-white/12 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-white/25"
       }`}
     >
       {children}
@@ -75,37 +93,13 @@ function IconBtn({
   );
 }
 
-const MicIcon = ({ off }: { off?: boolean }) => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <line x1="3" y1="3" x2="21" y2="21" opacity={off ? 1 : 0} />
-  </svg>
-);
-const CamIcon = ({ off }: { off?: boolean }) => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M23 7l-7 5 7 5V7z" />
-    <rect x="1" y="5" width="15" height="14" rx="2" />
-    {off && <line x1="3" y1="3" x2="21" y2="21" />}
-  </svg>
-);
-const NextIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" /></svg>
-);
-const StopIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-);
-const ChatIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-);
-const ReportIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>
-);
-
 export function CallRoom({
   sessionId,
   tokenEndpoint,
+  billingEndpoint,
   partnerName,
+  partnerAvatarUrl,
+  partnerGender,
   showNext = false,
   onNext,
   onEnded,
@@ -131,6 +125,8 @@ export function CallRoom({
   const endedRef = useRef(false);
   const appliedProfile = useRef<CaptureProfileName | null>(null);
   const netMode = useNetStore((s) => s.mode);
+  const currentUser = useAuth((s) => s.user);
+  const { t } = useT();
   const quality = useCallQuality(roomRef, state === "connected" || state === "reconnecting");
   const [qualityNotice, setQualityNotice] = useState("");
   const prevTargetProfile = useRef<CaptureProfileName | null>(null);
@@ -149,6 +145,26 @@ export function CallRoom({
     setState(s);
     void cleanup();
   }, [cleanup]);
+
+  useEffect(() => {
+    if (!billingEndpoint || state !== "connected") return;
+    const heartbeat = async () => {
+      try {
+        const result = await api.post<{ exhausted?: boolean; billedCredits: number }>(billingEndpoint);
+        if (result.exhausted) {
+          setErrorMsg("Saldo agotado. La llamada finalizará.");
+          await api.post(billingEndpoint.replace(/\/billing$/, "/end"), { reason: "leave" });
+          finish("ended");
+        }
+      } catch {
+        // Billing failures are retried by the next heartbeat; the call remains
+        // server-authoritative and never trusts browser time.
+      }
+    };
+    void heartbeat();
+    const timer = window.setInterval(() => void heartbeat(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [billingEndpoint, finish, state]);
 
   // ---- connect ----
   useEffect(() => {
@@ -224,10 +240,10 @@ export function CallRoom({
         const name = (e as Error).name ?? "";
         const msg = (e as Error).message ?? "";
         if (name === "NotAllowedError" || /permission|denied/i.test(msg)) {
-          setErrorMsg("Se denegaron los permisos de cámara o micrófono.");
+          setErrorMsg(t("call.permDenied"));
           setState("permission-denied");
         } else {
-          setErrorMsg(msg || "No se pudo conectar a la llamada.");
+          setErrorMsg(msg || t("call.connectFailed"));
           setState("error");
         }
         void cleanup();
@@ -261,7 +277,7 @@ export function CallRoom({
       appliedProfile.current = byNet;
       if (target !== byNet) {
         void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
-          setQualityNotice("Conexión limitada: reduciendo calidad de video para mantener la llamada.");
+          setQualityNotice(t("call.noticeLimited"));
           setTimeout(() => setQualityNotice(""), 5000);
         });
       }
@@ -271,7 +287,7 @@ export function CallRoom({
       const downgraded = PROFILE_RANK[target] > PROFILE_RANK[appliedProfile.current];
       void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
         if (downgraded) {
-          setQualityNotice("Conexión lenta detectada: bajando la calidad de video.");
+          setQualityNotice(t("call.noticeSlow"));
           setTimeout(() => setQualityNotice(""), 5000);
         }
       });
@@ -296,7 +312,7 @@ export function CallRoom({
         setVideoSuspended(true);
         void room.localParticipant.setCameraEnabled(false).then(() => {
           // keep camOn=true (user intent) — remote sees camera paused
-          setQualityNotice("Audio solamente: la conexión no permite video. Se reactivará solo.");
+          setQualityNotice(t("call.noticeAudioOnly"));
           setTimeout(() => setQualityNotice(""), 6000);
         }).catch(() => { autoMutedVideo.current = false; setVideoSuspended(false); });
       }
@@ -362,20 +378,34 @@ export function CallRoom({
   // ---------- terminal / error states ----------
   if (state === "ended" || state === "partner-left") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
-        <p className="text-xl font-semibold">{state === "partner-left" ? "Tu pareja salió de la llamada" : "Llamada finalizada"}</p>
-        <Button onClick={() => onEnded?.()}>Volver</Button>
+      <div className="relative flex h-full flex-col items-center justify-center gap-5 overflow-hidden bg-bg p-6 text-center">
+        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[380px] w-[560px] -translate-x-1/2 rounded-full bg-primary/12 blur-[120px]" />
+        <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft ring-1 ring-primary-light/25">
+          <PhoneOff size={24} className="text-primary-light" />
+        </div>
+        <p className="relative font-display text-3xl font-medium">
+          {state === "partner-left" ? t("call.partnerLeft") : t("call.ended")}
+        </p>
+        <Button onClick={() => onEnded?.()} className="relative">{t("call.back")}</Button>
       </div>
     );
   }
   if (state === "permission-denied" || state === "error") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center">
-        <p className="text-xl font-semibold">{state === "permission-denied" ? "Permisos requeridos" : "Error de conexión"}</p>
-        <p className="max-w-md text-text-dim">{errorMsg}</p>
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={() => window.location.reload()}>Reintentar</Button>
-          <Button variant="ghost" onClick={() => onEnded?.()}>Salir</Button>
+      <div className="relative flex h-full flex-col items-center justify-center gap-5 overflow-hidden bg-bg p-6 text-center">
+        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[380px] w-[560px] -translate-x-1/2 rounded-full bg-danger/10 blur-[120px]" />
+        <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-danger/15 ring-1 ring-danger/40">
+          <VideoOff size={24} className="text-red-300" />
+        </div>
+        <div className="relative">
+          <p className="font-display text-3xl font-medium">
+            {state === "permission-denied" ? t("call.permissionsRequired") : t("call.connectionError")}
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-text-dim">{errorMsg}</p>
+        </div>
+        <div className="relative flex gap-3">
+          <Button variant="secondary" onClick={() => window.location.reload()}>{t("call.retry")}</Button>
+          <Button variant="ghost" onClick={() => onEnded?.()}>{t("call.exit")}</Button>
         </div>
       </div>
     );
@@ -386,7 +416,7 @@ export function CallRoom({
   // container is fullscreen vs PiP (same technique as WhatsApp).
   const fullscreenCls = "absolute inset-0";
   const pipBaseCls =
-    "absolute z-10 touch-none select-none overflow-hidden rounded-2xl border border-white/25 shadow-2xl transition-all duration-300";
+    "absolute z-10 touch-none select-none overflow-hidden rounded-[var(--radius-card)] border border-white/15 shadow-[var(--shadow-lift)] transition-all duration-300";
   const pipPos =
     "right-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] w-[clamp(112px,32vw,190px)] aspect-[4/5] md:right-5 md:bottom-32 md:w-52";
   const remoteCls = swapped ? `${pipBaseCls} ${pipPos}` : fullscreenCls;
@@ -446,7 +476,7 @@ export function CallRoom({
         {...(swapped ? {} : pipInteraction)}
         onDoubleClick={() => setSwapped((v) => !v)}
         role={swapped ? undefined : "button"}
-        aria-label="Swap cameras"
+        aria-label={t("call.swapCams")}
       >
         <video
           ref={localVideoRef}
@@ -456,8 +486,11 @@ export function CallRoom({
           className={`h-full w-full object-cover ${swapped ? "-scale-x-100" : ""}`}
         />
         {(!camOn || videoSuspended) && (
-          <div className="absolute inset-0 flex items-center justify-center bg-surface-2 text-3xl font-bold text-text-dim">
-            {(partnerName ?? "Y")[0]?.toUpperCase()}
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-2">
+            <Avatar src={currentUser?.avatarUrl} name={currentUser?.displayName} gender={currentUser?.gender} seed={currentUser?.id} className="h-20 w-20 rounded-full ring-1 ring-border" />
+            <span className="text-xs font-medium uppercase tracking-[0.16em] text-text-faint">
+              {t("call.camOffTitle")}
+            </span>
           </div>
         )}
         {/* swap button on the PiP */}
@@ -465,10 +498,10 @@ export function CallRoom({
           <button
             onClick={(e) => { e.stopPropagation(); setSwapped(true); }}
             onDoubleClick={(e) => e.stopPropagation()}
-            aria-label="Show my camera fullscreen"
-            className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
+            aria-label={t("call.showMyCam")}
+            className="focus-ring absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
           >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" /></svg>
+            <Repeat size={14} />
           </button>
         )}
       </div>
@@ -476,66 +509,78 @@ export function CallRoom({
       {/* Transient notice when quality is reduced automatically */}
       {qualityNotice && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4">
-          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-xs text-amber-200 backdrop-blur">
+          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-xs text-warning backdrop-blur">
             {qualityNotice}
           </p>
         </div>
       )}
 
       {/* Status overlays (partner connecting / waiting / reconnecting) */}
-      <>
-          {state === "connecting" && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/90">
-              <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-              <p className="text-text-dim">Conectando{partnerName ? ` con ${partnerName}` : ""}…</p>
-            </div>
-          )}
-          {state === "reconnecting" && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/80">
-              <div className="h-10 w-10 animate-spin rounded-full border-4 border-accent border-t-transparent" />
-              <p className="text-text-dim">Reconectando…</p>
-            </div>
-          )}
-          {state === "connected" && !remoteUp && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg/80">
-              <div className="h-10 w-10 animate-ping rounded-full bg-primary/30" />
-              <p className="text-text-dim">Esperando a {partnerName ?? "tu pareja"}…</p>
-            </div>
-          )}
-      </>
+      {state === "connecting" && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-bg/92">
+          <div className="relative flex h-20 w-20 items-center justify-center">
+            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} seed={partnerName} className="h-16 w-16 rounded-full" />
+            <span className="absolute inset-0 animate-ping rounded-full border border-primary-light/35" />
+          </div>
+          <div className="text-center">
+            <p className="font-display text-2xl font-medium text-text">
+              {partnerName ?? t("common.partner")}
+            </p>
+            <p className="mt-1.5 text-sm text-text-dim">
+              {t("call.connectingWith", { with: "" })}…
+            </p>
+          </div>
+        </div>
+      )}
+      {state === "reconnecting" && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-bg/80">
+          <div className="h-10 w-10 animate-spin rounded-full border-[3px] border-primary-light/25 border-t-primary-light" />
+          <p className="text-sm font-medium text-text-dim">{t("call.reconnecting")}</p>
+        </div>
+      )}
+      {state === "connected" && !remoteUp && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-bg/75">
+          <div className="relative flex h-16 w-16 items-center justify-center">
+            <span className="absolute inset-0 animate-ping rounded-full bg-primary/30" />
+            <Avatar src={partnerAvatarUrl} name={partnerName} gender={partnerGender} seed={partnerName} className="relative h-14 w-14 rounded-full ring-1 ring-primary-light/30" />
+          </div>
+          <p className="text-sm font-medium text-text-dim">{t("call.waitingFor", { name: partnerName ?? t("common.partner") })}</p>
+        </div>
+      )}
 
       {/* Top bar — overlaid on the main video */}
       <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-10">
         <div className="scrim-top safe-x flex items-center justify-between px-4 pb-6 pt-3">
           <div className="pointer-events-auto flex min-w-0 items-center gap-2">
-            <span className="truncate rounded-xl bg-black/50 px-3 py-1.5 text-sm font-medium text-white backdrop-blur">
-              {partnerName ?? "Partner"}
+            <span className="flex min-w-0 items-center gap-2.5 rounded-full bg-black/45 py-1.5 pl-4 pr-3.5 text-sm font-medium text-white ring-1 ring-white/15 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-online" />
+              <span className="truncate">{partnerName ?? t("common.partner")}</span>
             </span>
             {state === "connected" && (
-              <span className="rounded-xl bg-black/50 px-3 py-1.5 font-mono text-sm text-white backdrop-blur">
+              <span className="rounded-full bg-black/45 px-3.5 py-1.5 font-mono text-xs tabular-nums text-white/85 ring-1 ring-white/15 backdrop-blur-md">
                 {mm}:{ss}
               </span>
             )}
             {state === "connected" && ["fair", "poor", "bad"].includes(quality.quality) && (
               <span
-                className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur ${
+                className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 backdrop-blur-md ${
                   quality.quality === "fair"
-                    ? "bg-amber-500/25 text-amber-200"
-                    : "bg-red-500/25 text-red-200"
+                    ? "bg-warning/15 text-warning ring-warning/30"
+                    : "bg-red-500/20 text-red-200 ring-red-300/30"
                 }`}
                 title={quality.rttMs != null ? `RTT ${Math.round(quality.rttMs)} ms` : undefined}
               >
-                {quality.quality === "fair" ? "Conexión aceptable" : quality.quality === "poor" ? "Conexión inestable" : "Conexión mala"}
+                {quality.quality === "fair" ? t("call.qualityFair") : quality.quality === "poor" ? t("call.qualityPoor") : t("call.qualityBad")}
               </span>
             )}
             {!micOn && (
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-red-300 backdrop-blur" title="Micrófono silenciado">
-                <MicIcon off />
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-danger/80 text-white backdrop-blur" title={t("call.micMuted")}>
+                <MicOff size={14} />
               </span>
             )}
             {!camOn && (
-              <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-black/50 text-red-300 backdrop-blur sm:flex" title="Cámara apagada">
-                <CamIcon off />
+              <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-danger/80 text-white backdrop-blur sm:flex" title={t("call.camOffTitle")}>
+                <VideoOff size={14} />
               </span>
             )}
           </div>
@@ -543,18 +588,19 @@ export function CallRoom({
             {swapped && (
               <button
                 onClick={() => setSwapped(false)}
-                className="flex h-10 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white backdrop-blur transition hover:bg-black/70"
+                className="focus-ring flex h-10 items-center gap-1.5 rounded-full bg-black/45 px-3.5 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/65"
               >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" /></svg>
-                Swap
+                <Repeat size={14} />
+                {t("call.swap")}
               </button>
             )}
             {onReport && (
               <button
                 onClick={onReport}
-                className="rounded-xl bg-black/50 px-3 py-2 text-sm text-red-300 backdrop-blur transition hover:bg-black/70"
+                className="focus-ring flex h-10 items-center gap-1.5 rounded-full bg-black/45 px-3.5 text-xs font-medium text-red-300 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/65"
               >
-                Reportar
+                <Flag size={13} />
+                {t("call.report")}
               </button>
             )}
           </div>
@@ -563,47 +609,47 @@ export function CallRoom({
 
       {/* Control bar — overlaid on the main video */}
       <div className="scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-4 pt-10">
-        <div className="pointer-events-auto flex items-center justify-center gap-2.5 sm:gap-4">
-          <IconBtn onClick={() => void toggleMic()} active={micOn} label={micOn ? "Silenciar micrófono" : "Activar micrófono"}>
-            <MicIcon off={!micOn} />
+        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/10 bg-bg/70 p-2 shadow-[var(--shadow-lift)] backdrop-blur-md sm:gap-3">
+          <IconBtn onClick={() => void toggleMic()} active={micOn} label={micOn ? t("call.muteMic") : t("call.unmuteMic")}>
+            {micOn ? <Mic size={20} /> : <MicOff size={20} />}
           </IconBtn>
-          <IconBtn onClick={() => void toggleCam()} active={camOn} label={camOn ? "Apagar cámara" : "Encender cámara"}>
-            <CamIcon off={!camOn} />
+          <IconBtn onClick={() => void toggleCam()} active={camOn} label={camOn ? t("call.camOff") : t("call.camOn")}>
+            {camOn ? <Video size={20} /> : <VideoOff size={20} />}
           </IconBtn>
           {showNext && (
-            <IconBtn onClick={() => onNext?.()} label="Siguiente persona">
-              <NextIcon />
+            <IconBtn onClick={() => onNext?.()} label={t("call.next")}>
+              <SkipForward size={20} />
             </IconBtn>
           )}
-          <IconBtn onClick={() => setShowDevices((v) => !v)} label="Dispositivos" active={showDevices}>
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+          <IconBtn onClick={() => setShowDevices((v) => !v)} label={t("call.devices")} active={showDevices}>
+            <Settings2 size={20} />
           </IconBtn>
           <button
             onClick={() => onEnded?.()}
-            aria-label="Finalizar llamada"
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/40 transition hover:bg-red-600 active:scale-95"
+            aria-label={t("call.endCall")}
+            className="focus-ring flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white shadow-lg shadow-danger/50 transition-all duration-200 hover:bg-red-500 hover:shadow-danger/60 active:scale-90"
           >
-            <StopIcon />
+            <PhoneOff size={22} />
           </button>
         </div>
       </div>
 
       {/* Device picker — bottom sheet */}
       {showDevices && (
-        <div className="safe-bottom safe-x absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[55dvh] overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:left-1/2 sm:right-auto sm:w-80 sm:-translate-x-1/2">
-          <p className="mb-2 text-xs font-semibold uppercase text-text-dim">Cámara</p>
+        <div className="safe-bottom safe-x absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[55dvh] overflow-y-auto rounded-3xl border border-border bg-surface/95 p-4 shadow-[var(--shadow-lift)] backdrop-blur-xl sm:left-1/2 sm:right-auto sm:w-80 sm:-translate-x-1/2">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-faint">{t("call.camera")}</p>
           {devices.filter((d) => d.kind === "videoinput").map((d) => (
-            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "videoinput")} className="block w-full truncate rounded-lg px-3 py-2.5 text-left text-sm hover:bg-surface-2">
-              {d.label || `Camera ${d.deviceId.slice(0, 6)}`}
+            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "videoinput")} className="focus-ring block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm text-text transition hover:bg-surface-2">
+              {d.label || `${t("call.camera")} ${d.deviceId.slice(0, 6)}`}
             </button>
           ))}
-          <p className="mb-2 mt-3 text-xs font-semibold uppercase text-text-dim">Micrófono</p>
+          <p className="mb-2 mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-faint">{t("call.microphone")}</p>
           {devices.filter((d) => d.kind === "audioinput").map((d) => (
-            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "audioinput")} className="block w-full truncate rounded-lg px-3 py-2.5 text-left text-sm hover:bg-surface-2">
-              {d.label || `Mic ${d.deviceId.slice(0, 6)}`}
+            <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "audioinput")} className="focus-ring block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm text-text transition hover:bg-surface-2">
+              {d.label || `${t("call.microphone")} ${d.deviceId.slice(0, 6)}`}
             </button>
           ))}
-          {devices.length === 0 && <p className="text-sm text-text-dim">No se encontraron dispositivos.</p>}
+          {devices.length === 0 && <p className="text-sm text-text-dim">{t("call.noDevices")}</p>}
         </div>
       )}
     </div>

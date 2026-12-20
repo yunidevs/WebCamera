@@ -35,9 +35,9 @@ export async function deleteRoom(roomName: string): Promise<void> {
 }
 
 export async function listRooms() {
-  try {
-    return await roomService.listRooms();
-  } catch {
-    return [];
-  }
+  return roomService.listRooms();
+}
+
+export async function listRoomParticipants(roomName: string) {
+  return roomService.listParticipants(roomName);
 }

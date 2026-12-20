@@ -83,6 +83,7 @@ export const preferencesSchema = z.object({
   privateEnabled: z.boolean().optional(),
   showCountry: z.boolean().optional(),
   notificationsEnabled: z.boolean().optional(),
+  locale: z.enum(["es", "en"]).optional(),
 });
 export type PreferencesInput = z.infer<typeof preferencesSchema>;
 
@@ -158,3 +159,12 @@ export const paginationSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type PaginationInput = z.infer<typeof paginationSchema>;
+
+export const discoveryFilterSchema = paginationSchema.extend({
+  gender: z.enum(["ALL", "MALE", "FEMALE"]).default("ALL"),
+  online: z.enum(["ALL", "ONLINE"]).default("ALL"),
+  ageMin: z.coerce.number().int().min(18).max(120).optional(),
+  ageMax: z.coerce.number().int().min(18).max(120).optional(),
+  country: z.string().length(2).optional(),
+  q: z.string().trim().max(100).optional(),
+});

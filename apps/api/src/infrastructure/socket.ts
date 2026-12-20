@@ -6,7 +6,7 @@ import { prisma } from './prisma.js';
 import { redis } from './redis.js';
 import { SOCKET_EVENTS } from '@vynk/shared';
 import { areBlocked } from '../modules/blocks/routes.js';
-import { markOnline, markOffline, setInCall } from './presence.js';
+import { markOnline, markOffline, refreshOnline, expireExistingPresence, setInCall } from './presence.js';
 import jwt from 'jsonwebtoken';
 import { getAccessCookie } from '../middleware/auth.js';
 import type { Socket } from 'socket.io';
@@ -24,7 +24,7 @@ async function authenticateSocket(socket: Socket, next: (err?: Error) => void) {
     const token = match?.[1] ?? (socket.handshake.auth?.token as string | undefined);
     if (!token) return next(new Error('unauthorized'));
     const payload = jwt.verify(token, env.JWT_ACCESS_SECRET) as { sub: string };
-    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, status: true, role: true, profile: { select: { username: true, displayName: true } } } });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, status: true, role: true, gender: true, profile: { select: { username: true, displayName: true, avatarUrl: true } } } });
     if (!user || user.status !== 'ACTIVE') return next(new Error('unauthorized'));
     socket.data.user = user;
     next();
@@ -38,12 +38,26 @@ export function initSocket(httpServer: HttpServer): SocketServer {
     cors: { origin: allowedOrigin, credentials: true },
   });
 
+  void expireExistingPresence().catch((error) => {
+    console.error('[presence] failed to expire existing socket entries:', error);
+  });
+
   io.use(authenticateSocket);
 
   io.on('connection', (socket) => {
-    const user = socket.data.user as { id: string; profile?: { displayName?: string } };
+    const user = socket.data.user as { id: string; gender?: string | null; profile?: { displayName?: string; avatarUrl?: string | null } };
     socket.join(`user:${user.id}`);
-    void markOnline(user.id, socket.id);
+    void markOnline(user.id, socket.id).catch((error) => {
+      console.error('[presence] failed to mark socket online:', error);
+    });
+
+    socket.conn.on('packet', (packet) => {
+      if (packet.type === 'pong') {
+        void refreshOnline(user.id).catch((error) => {
+          console.error('[presence] failed to refresh socket lease:', error);
+        });
+      }
+    });
 
     socket.on('disconnect', () => {
       // Remove from matching queue so we never pair a ghost
@@ -52,7 +66,9 @@ export function initSocket(httpServer: HttpServer): SocketServer {
         await setInCall(user.id, false);
         await redis.srem('matching:queue', user.id);
         await redis.del(`matchmeta:${user.id}`);
-      })();
+      })().catch((error) => {
+        console.error('[socket] disconnect cleanup failed:', error);
+      });
     });
   });
 
@@ -212,8 +228,8 @@ async function createMatch(
   server: SocketServer,
   aId: string,
   bId: string,
-  aUser: { id: string; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
-  bUser: { id: string; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
+  aUser: { id: string; gender: string | null; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
+  bUser: { id: string; gender: string | null; profile: { displayName?: string | null; username?: string | null; avatarUrl?: string | null; country?: string | null } | null },
 ) {
 
   const roomName = `social_${aId.slice(0, 8)}_${bId.slice(0, 8)}_${Date.now()}`;
@@ -238,6 +254,7 @@ async function createMatch(
       displayName: bUser.profile?.displayName,
       username: bUser.profile?.username,
       avatarUrl: bUser.profile?.avatarUrl,
+      gender: bUser.gender,
       country: bUser.profile?.country,
     },
   };
@@ -249,6 +266,7 @@ async function createMatch(
       displayName: aUser.profile?.displayName,
       username: aUser.profile?.username,
       avatarUrl: aUser.profile?.avatarUrl,
+      gender: aUser.gender,
       country: aUser.profile?.country,
     },
   });
@@ -351,7 +369,7 @@ function registerCallHandlers(server: SocketServer) {
 function registerChatHandlers(server: SocketServer) {
   server.on('connection', (socket) => {
     socket.on(SOCKET_EVENTS.CHAT_MESSAGE, async (payload: { sessionId: string; text: string }) => {
-      const user = socket.data.user as { id: string; profile?: { displayName?: string } };
+      const user = socket.data.user as { id: string; gender?: string | null; profile?: { displayName?: string; avatarUrl?: string | null } };
       const participant = await prisma.sessionParticipant.findFirst({
         where: { sessionId: payload.sessionId, userId: user.id },
       });
@@ -360,6 +378,8 @@ function registerChatHandlers(server: SocketServer) {
         sessionId: payload.sessionId,
         userId: user.id,
         displayName: user.profile?.displayName,
+        avatarUrl: user.profile?.avatarUrl,
+        gender: user.gender,
         text: payload.text,
         at: new Date().toISOString(),
       });

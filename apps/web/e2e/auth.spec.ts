@@ -13,6 +13,12 @@ async function googleMockLogin(context: import("@playwright/test").BrowserContex
 }
 
 test.describe("VYNK auth", () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(() => {
+      localStorage.setItem("vynk-locale", "en");
+    });
+  });
+
   test("register page shows Google sign-in entry point", async ({ page }) => {
     await page.goto("/register");
     await expect(page.getByText(/join vynk/i)).toBeVisible();

@@ -4,11 +4,13 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { Card } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 
 function VerifyInner() {
   const params = useSearchParams();
+  const { t } = useT();
   const [state, setState] = useState<"loading" | "ok" | "fail">("loading");
 
   useEffect(() => {
@@ -19,11 +21,11 @@ function VerifyInner() {
 
   return (
     <Card className="max-h-[90dvh] w-full overflow-y-auto text-center">
-      <h1 className="mb-4 text-2xl font-bold">Email verification</h1>
-      {state === "loading" && <p className="text-text-dim">Verifying…</p>}
-      {state === "ok" && <p className="text-success">Your email is verified.</p>}
-      {state === "fail" && <p className="text-danger">Invalid or expired link.</p>}
-      <Link href="/social" className="mt-4 inline-block text-primary-light hover:underline">Continue to VYNK</Link>
+      <h1 className="mb-4 font-display text-2xl font-medium">{t("auth.emailVerification")}</h1>
+      {state === "loading" && <p className="text-text-dim">{t("auth.verifying")}</p>}
+      {state === "ok" && <p className="text-success">{t("auth.verified")}</p>}
+      {state === "fail" && <p className="text-danger">{t("auth.invalidLink")}</p>}
+      <Link href="/social" className="mt-4 inline-block text-primary-light hover:underline">{t("auth.continueToVynk")}</Link>
     </Card>
   );
 }

@@ -2,18 +2,20 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AuthGuard } from "@/components/ui";
+import { AuthGuard, Logo } from "@/components/ui";
 import { Avatar, AVATAR_PRESETS } from "@/components/Avatar";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useT, type TranslationKey } from "@/lib/i18n";
 import { Camera, Check } from "lucide-react";
 
 type Gender = "MALE" | "FEMALE";
 
-const STEP_TITLES = ["What alias you?", "What describes you?", "Who would you like to meet?", "How old are you?", "Add your photo"];
+const STEP_KEYS: TranslationKey[] = ["onb.step1", "onb.step2", "onb.step3", "onb.step4", "onb.step5"];
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { t } = useT();
   const user = useAuth((s) => s.user);
   const fetchMe = useAuth((s) => s.fetchMe);
   const [step, setStep] = useState(0);
@@ -43,11 +45,11 @@ export default function OnboardingPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
-      setError("Only JPG, PNG or WebP images are allowed.");
+      setError(t("onb.onlyImages"));
       return;
     }
     if (f.size > 5 * 1024 * 1024) {
-      setError("Image must be under 5 MB.");
+      setError(t("onb.imageTooBig"));
       return;
     }
     setError("");
@@ -77,7 +79,7 @@ export default function OnboardingPage() {
       await fetchMe();
       router.replace("/social");
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 403 ? "You must be at least 18 years old to use VYNK." : e instanceof Error ? e.message : "Something went wrong");
+      setError(e instanceof ApiError && e.status === 403 ? t("onb.mustBe18") : e instanceof Error ? e.message : t("onb.somethingWrong"));
       setSaving(false);
     }
   }
@@ -90,18 +92,21 @@ export default function OnboardingPage() {
   return (
     <AuthGuard>
       <main className="safe-y relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-5 pb-10 pt-8">
-        <div className="pointer-events-none absolute -top-32 h-[420px] w-[620px] rounded-full bg-primary/15 blur-[120px]" />
+        <div className="pointer-events-none absolute -top-40 left-1/2 h-[420px] w-[640px] -translate-x-1/2 rounded-full bg-primary/14 blur-[130px]" />
         <div className="relative w-full max-w-md">
+          <div className="mb-8 flex justify-center">
+            <Logo />
+          </div>
           <div className="mb-10 flex items-center justify-center gap-2">
             {[0, 1, 2, 3, 4].map((i) => (
               <span
                 key={i}
-                className={`h-1.5 rounded-full transition-all ${i === step ? "w-8 bg-primary-light" : i < step ? "w-4 bg-primary" : "w-4 bg-border"}`}
+                className={`h-1.5 rounded-full transition-all duration-300 ${i === step ? "w-10 bg-primary-light" : i < step ? "w-4 bg-primary" : "w-4 bg-border"}`}
               />
             ))}
           </div>
 
-          <h1 className="text-center font-display text-3xl font-medium">{STEP_TITLES[step]}</h1>
+          <h1 className="text-center font-display text-3xl font-medium">{t(STEP_KEYS[step] ?? "onb.step1")}</h1>
 
           <div className="mt-8">
             {step === 0 && (
@@ -109,28 +114,28 @@ export default function OnboardingPage() {
                 <input
                   value={alias}
                   onChange={(e) => setAlias(e.target.value)}
-                  placeholder="Your alias"
+                  placeholder={t("onb.aliasPlaceholder")}
                   maxLength={30}
                   autoFocus
-                  className="w-full rounded-2xl border border-border bg-surface px-5 py-4 text-center text-lg outline-none transition placeholder:text-text-dim/60 focus:border-primary-light"
+                  className="focus-ring w-full rounded-2xl border border-border bg-surface px-5 py-4 text-center text-lg outline-none transition placeholder:text-text-dim/60 hover:border-border-strong focus:border-primary-light"
                 />
-                <p className="mt-3 text-center text-xs text-text-dim">Letters, numbers and underscores. This is what people will see.</p>
+                <p className="mt-3 text-center text-xs text-text-dim">{t("onb.aliasHint")}</p>
               </div>
             )}
 
             {step === 1 && (
               <div className="grid grid-cols-2 gap-4">
-                {([["MALE", "Man"], ["FEMALE", "Woman"]] as const).map(([v, label]) => (
+                {([["MALE", "onb.man"], ["FEMALE", "onb.woman"]] as const).map(([v, key]) => (
                   <button
                     key={v}
                     onClick={() => setGender(v)}
-                    className={`rounded-2xl border px-6 py-8 text-lg font-medium transition ${
+                    className={`focus-ring rounded-2xl border px-6 py-8 text-lg font-medium transition ${
                       gender === v
-                        ? "border-primary-light bg-primary/20 text-text"
-                        : "border-border bg-surface text-text-dim hover:border-primary/60 hover:text-text"
+                        ? "border-primary-light/60 bg-primary-soft text-text"
+                        : "border-border bg-surface text-text-dim hover:border-primary/50 hover:text-text"
                     }`}
                   >
-                    {label}
+                    {t(key)}
                   </button>
                 ))}
               </div>
@@ -138,18 +143,18 @@ export default function OnboardingPage() {
 
             {step === 2 && (
               <div className="grid grid-cols-2 gap-4">
-                {([["Women", "meet women", "FEMALE"], ["Men", "meet men", "MALE"]] as const).map(([label, sub, v]) => (
+                {([["settings.women", "onb.meetWomen", "FEMALE"], ["settings.men", "onb.meetMen", "MALE"]] as const).map(([labelKey, meetKey, v]) => (
                   <button
                     key={v}
                     onClick={() => setInterestedIn(v as Gender)}
-                    className={`rounded-2xl border px-6 py-8 text-center transition ${
+                    className={`focus-ring rounded-2xl border px-6 py-8 text-center transition ${
                       interestedIn === v
-                        ? "border-primary-light bg-primary/20"
-                        : "border-border bg-surface hover:border-primary/60"
+                        ? "border-primary-light/60 bg-primary-soft"
+                        : "border-border bg-surface hover:border-primary/50"
                     }`}
                   >
-                    <div className="text-lg font-medium">{label}</div>
-                    <div className="mt-1 text-xs text-text-dim">I want to {sub}</div>
+                    <div className="text-lg font-medium">{t(labelKey)}</div>
+                    <div className="mt-1 text-xs text-text-dim">{t("onb.iWantTo")} {t(meetKey)}</div>
                   </button>
                 ))}
               </div>
@@ -166,12 +171,12 @@ export default function OnboardingPage() {
                   onChange={(e) => setAge(e.target.value)}
                   placeholder="18"
                   autoFocus
-                  className="w-full rounded-2xl border border-border bg-surface px-5 py-4 text-center text-2xl outline-none transition placeholder:text-text-dim/40 focus:border-primary-light"
+                  className="focus-ring w-full rounded-2xl border border-border bg-surface px-5 py-4 text-center text-2xl outline-none transition placeholder:text-text-dim/40 hover:border-border-strong focus:border-primary-light"
                 />
                 {ageTooYoung && (
-                  <p className="mt-3 text-sm text-danger">VYNK is for adults only. You must be at least 18 years old.</p>
+                  <p className="mt-3 text-sm text-danger">{t("onb.ageTooYoung")}</p>
                 )}
-                <p className="mt-3 text-xs text-text-dim">Self-declared age. You confirm you are 18 or older.</p>
+                <p className="mt-3 text-xs text-text-dim">{t("onb.ageHint")}</p>
               </div>
             )}
 
@@ -185,11 +190,11 @@ export default function OnboardingPage() {
                 >
                   {photoPreview ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={photoPreview} alt="Preview" className="h-full w-full object-cover" />
+                    <img src={photoPreview} alt={t("onb.preview")} className="h-full w-full object-cover" />
                   ) : (
                     <span className="flex flex-col items-center gap-1 text-text-dim">
                       <Camera size={22} />
-                      <span className="text-xs">Upload photo</span>
+                      <span className="text-xs">{t("onb.uploadPhoto")}</span>
                     </span>
                   )}
                 </button>
@@ -197,7 +202,7 @@ export default function OnboardingPage() {
 
                 {/* preset avatars */}
                 <div>
-                  <p className="mb-2 text-center text-xs uppercase tracking-wider text-text-dim">Or pick an avatar</p>
+                  <p className="mb-2 text-center text-xs uppercase tracking-wider text-text-dim">{t("onb.pickAvatar")}</p>
                   <div className="flex justify-center gap-4">
                     {(["male", "female"] as const).map((k) => (
                       <button
@@ -221,7 +226,7 @@ export default function OnboardingPage() {
                     ))}
                   </div>
                 </div>
-                <p className="text-center text-xs text-text-dim">Optional — you can change it anytime in Settings.</p>
+                <p className="text-center text-xs text-text-dim">{t("onb.photoOptional")}</p>
               </div>
             )}
           </div>
@@ -232,17 +237,17 @@ export default function OnboardingPage() {
             {step > 0 && (
               <button
                 onClick={() => setStep(step - 1)}
-                className="flex-1 rounded-full border border-border py-3.5 text-sm font-medium text-text-dim transition hover:text-text"
+                className="focus-ring flex-1 rounded-full border border-border-strong py-3.5 text-sm font-medium text-text-dim transition hover:border-border hover:text-text"
               >
-                Back
+                {t("onb.back")}
               </button>
             )}
             <button
               onClick={next}
               disabled={!canNext || saving}
-              className="flex-[2] rounded-full bg-primary py-3.5 text-sm font-semibold text-white transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
+              className="focus-ring flex-[2] rounded-xl bg-primary-strong py-3.5 text-sm font-semibold text-white shadow-[var(--shadow-glow-primary)] transition-all duration-200 hover:bg-primary-strong active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
             >
-              {saving ? "Saving…" : step === 4 ? "Finish" : step === 3 ? "Continue" : "Continue"}
+              {saving ? t("onb.saving") : step === 4 ? t("onb.finish") : t("onb.continue")}
             </button>
           </div>
         </div>

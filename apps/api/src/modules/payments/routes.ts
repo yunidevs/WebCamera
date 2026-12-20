@@ -9,6 +9,7 @@ import { payments } from '../../infrastructure/payments.js';
 import { postTransaction, getOrCreateWallet } from '../wallets/ledger.js';
 import { HttpError } from '../../middleware/error.js';
 import { env } from '../../config/env.js';
+import { createHash } from 'node:crypto';
 
 export const paymentsRouter: Router = Router();
 
@@ -41,6 +42,7 @@ paymentsRouter.post('/purchase', requireAuth, validateBody(purchaseSchema), asyn
 
   const result = await payments.createOrder({
     userId: req.userId!,
+    orderId: order.id,
     packageId,
     credits: chosen.credits,
     amountUsdCents: chosen.priceUsdCents,
@@ -50,7 +52,7 @@ paymentsRouter.post('/purchase', requireAuth, validateBody(purchaseSchema), asyn
     await prisma.$transaction(async (tx) => {
       await tx.paymentOrder.update({
         where: { id: order.id },
-        data: { status: 'COMPLETED', providerRef: result.providerRef, completedAt: new Date() },
+        data: { status: 'COMPLETED', providerRef: result.providerRef, externalReference: result.externalReference ?? order.id, completedAt: new Date() },
       });
     });
     await postTransaction({
@@ -65,10 +67,17 @@ paymentsRouter.post('/purchase', requireAuth, validateBody(purchaseSchema), asyn
     const { emitWalletUpdate } = await import('../wallets/routes.js');
     emitWalletUpdate(req.userId!, wallet.balance, wallet.pending);
   } else {
-    await prisma.paymentOrder.update({ where: { id: order.id }, data: { providerRef: result.providerRef } });
+    await prisma.paymentOrder.update({
+      where: { id: order.id },
+      data: {
+        providerRef: result.providerRef,
+        externalReference: result.externalReference ?? order.id,
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      },
+    });
   }
 
-  res.status(201).json({ order: { id: order.id, status: result.status, credits: chosen.credits } });
+  res.status(201).json({ order: { id: order.id, status: result.status, credits: chosen.credits }, checkoutUrl: result.checkoutUrl });
 });
 
 paymentsRouter.get('/orders', requireAuth, async (req: Request, res: Response) => {
@@ -88,6 +97,15 @@ paymentsRouter.post('/admin/packages', requireAuth, requireRole('ADMIN'), valida
     create: { id: data.id, credits: data.credits, priceUsdCents: data.priceUsdCents, label: data.label, active: data.active ?? true },
     update: { credits: data.credits, priceUsdCents: data.priceUsdCents, label: data.label, active: data.active ?? true },
   });
+  await prisma.auditLog.create({
+    data: {
+      actorId: req.userId,
+      action: 'CREDIT_PACKAGE_UPDATED',
+      entityType: 'CreditPackage',
+      entityId: pkg.id,
+      metadata: { credits: data.credits, priceUsdCents: data.priceUsdCents, label: data.label, active: data.active ?? true },
+    },
+  });
   res.json({ package: pkg });
 });
 
@@ -101,7 +119,88 @@ paymentsRouter.post('/webhooks/:provider', async (req: Request, res: Response) =
   if (!payments.verifyWebhook) {
     return res.status(501).json({ code: 'NOT_IMPLEMENTED', message: 'Webhook not supported by current provider' });
   }
-  const ok = await payments.verifyWebhook(req.body, req.headers['x-signature'] as string | undefined);
+  const ok = await payments.verifyWebhook(
+    req.body,
+    req.headers['x-signature'] as string | undefined,
+    req.headers['x-request-id'] as string | undefined,
+  );
   if (!ok) return res.status(401).json({ code: 'INVALID_SIGNATURE', message: 'Invalid webhook signature' });
+  if (req.params.provider !== payments.name) return res.status(404).json({ code: 'PROVIDER_NOT_FOUND', message: 'Unknown provider' });
+
+  const eventId = (req.body as { data?: { id?: string } }).data?.id;
+  if (!eventId) return res.status(400).json({ code: 'INVALID_EVENT', message: 'Missing payment reference' });
+
+  if (!env.MERCADOPAGO_ACCESS_TOKEN) {
+    return res.status(503).json({ code: 'PROVIDER_NOT_CONFIGURED', message: 'Payment provider is not configured' });
+  }
+  const paymentRes = await fetch(`https://api.mercadopago.com/v1/payments/${eventId}`, {
+    headers: { Authorization: `Bearer ${env.MERCADOPAGO_ACCESS_TOKEN}` },
+  });
+  if (!paymentRes.ok) return res.status(502).json({ code: 'PROVIDER_LOOKUP_FAILED', message: 'Could not verify payment' });
+  const payment = await paymentRes.json() as {
+    id: number;
+    status: string;
+    status_detail?: string;
+    external_reference?: string;
+    transaction_amount?: number;
+    currency_id?: string;
+  };
+  const orderId = payment.external_reference;
+  if (!orderId) return res.status(400).json({ code: 'MISSING_EXTERNAL_REFERENCE', message: 'Payment has no VYNK order reference' });
+  const order = await prisma.paymentOrder.findUnique({ where: { id: orderId } });
+  if (!order) return res.status(404).json({ code: 'ORDER_NOT_FOUND', message: 'VYNK order not found' });
+
+  const payloadHash = createHash('sha256').update(JSON.stringify(req.body)).digest('hex');
+  await prisma.$transaction(async (tx) => {
+    await tx.paymentEvent.upsert({
+      where: { provider_providerEventId: { provider: payments.name, providerEventId: String(payment.id) } },
+      create: {
+        orderId: order.id,
+        provider: payments.name,
+        eventType: payment.status,
+        providerEventId: String(payment.id),
+        payloadHash,
+        processed: true,
+      },
+      update: { eventType: payment.status, payloadHash, processed: true },
+    });
+  });
+
+  const expectedAmount = env.MERCADOPAGO_CURRENCY === 'UYU'
+    ? order.amountUsdCents / 100
+    : order.amountUsdCents / 100;
+  if (payment.currency_id !== env.MERCADOPAGO_CURRENCY
+    || typeof payment.transaction_amount !== 'number'
+    || Math.abs(payment.transaction_amount - expectedAmount) > 0.001) {
+    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'FAILED' } });
+    return res.status(422).json({ code: 'PAYMENT_MISMATCH', message: 'Payment amount or currency mismatch' });
+  }
+
+  if (payment.status === 'approved') {
+    await prisma.$transaction(async (tx) => {
+      await tx.paymentOrder.updateMany({
+        where: { id: order.id, status: { not: 'COMPLETED' } },
+        data: { status: 'COMPLETED', providerRef: String(payment.id), completedAt: new Date(), webhookCount: { increment: 1 } },
+      });
+    });
+    await postTransaction({
+      userId: order.userId,
+      type: 'PURCHASE',
+      amount: order.credits,
+      idempotencyKey: `purchase:${order.id}`,
+      reference: order.id,
+      metadata: { packageId: order.packageId, amountUsdCents: order.amountUsdCents, provider: payments.name, paymentId: payment.id },
+    });
+    const wallet = await getOrCreateWallet(order.userId);
+    const { emitWalletUpdate } = await import('../wallets/routes.js');
+    emitWalletUpdate(order.userId, wallet.balance, wallet.pending);
+  } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
+    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'FAILED' } });
+  } else if (payment.status === 'refunded') {
+    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'REFUNDED' } });
+  } else if (payment.status === 'charged_back') {
+    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'CHARGEBACK' } });
+  }
+
   res.json({ ok: true });
 });

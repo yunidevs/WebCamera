@@ -6,6 +6,8 @@ import {
   sessionRequestSchema,
   purchaseSchema,
   preferencesSchema,
+  discoveryFilterSchema,
+  creditPackageSchema,
 } from "./index.js";
 
 const validRegister = {
@@ -67,5 +69,19 @@ describe("preferencesSchema", () => {
   it("accepts partial updates", () => {
     expect(preferencesSchema.safeParse({ socialEnabled: false }).success).toBe(true);
     expect(preferencesSchema.safeParse({ matchingCountries: ["US", "toolong"] }).success).toBe(false);
+  });
+});
+
+describe("monetization filters", () => {
+  it("accepts women-only Discover filters", () => {
+    expect(discoveryFilterSchema.safeParse({ gender: "FEMALE", page: 1, pageSize: 24 }).success).toBe(true);
+  });
+  it("rejects invalid package prices", () => {
+    expect(creditPackageSchema.safeParse({
+      id: "starter",
+      credits: 0,
+      priceUsdCents: -1,
+      label: "",
+    }).success).toBe(false);
   });
 });
