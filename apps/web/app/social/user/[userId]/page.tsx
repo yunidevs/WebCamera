@@ -6,7 +6,7 @@ import { AuthGuard, Button, Card } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import { Avatar } from "@/components/Avatar";
 import { api, ApiError } from "@/lib/api";
-import { setCallPartner } from "@/lib/callPartner";
+import { setCallDirection, setCallPartner } from "@/lib/callPartner";
 import { useT } from "@/lib/i18n";
 import { Video } from "lucide-react";
 
@@ -52,6 +52,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ userId: 
     try {
       const { sessionId } = await api.post<{ sessionId: string }>("/calls/direct", { userId });
       setCallPartner(userId, profile?.displayName ?? profile?.username ?? t("common.partner"));
+      setCallDirection("outgoing");
       router.push(`/social/call/${sessionId}`);
     } catch (e) {
       setCallError(e instanceof ApiError ? e.message : t("profile.callFailed"));

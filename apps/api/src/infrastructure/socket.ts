@@ -7,6 +7,7 @@ import { redis } from './redis.js';
 import { SOCKET_EVENTS } from '@vynk/shared';
 import { areBlocked } from '../modules/blocks/routes.js';
 import { markOnline, markOffline, refreshOnline, expireExistingPresence, setInCall } from './presence.js';
+import { deleteRoom } from './livekit.js';
 import jwt from 'jsonwebtoken';
 import { getAccessCookie } from '../middleware/auth.js';
 import type { Socket } from 'socket.io';
@@ -47,13 +48,15 @@ export function initSocket(httpServer: HttpServer): SocketServer {
   io.on('connection', (socket) => {
     const user = socket.data.user as { id: string; gender?: string | null; profile?: { displayName?: string; avatarUrl?: string | null } };
     socket.join(`user:${user.id}`);
-    void markOnline(user.id, socket.id).catch((error) => {
+    void markOnline(user.id, socket.id).then(() => {
+      io?.emit(SOCKET_EVENTS.PRESENCE_CHANGED, { userId: user.id, online: true });
+    }).catch((error) => {
       console.error('[presence] failed to mark socket online:', error);
     });
 
     socket.conn.on('packet', (packet) => {
       if (packet.type === 'pong') {
-        void refreshOnline(user.id).catch((error) => {
+        void refreshOnline(user.id, socket.id).catch((error) => {
           console.error('[presence] failed to refresh socket lease:', error);
         });
       }
@@ -62,7 +65,8 @@ export function initSocket(httpServer: HttpServer): SocketServer {
     socket.on('disconnect', () => {
       // Remove from matching queue so we never pair a ghost
       void (async () => {
-        await markOffline(user.id, socket.id);
+        const online = await markOffline(user.id, socket.id);
+        io?.emit(SOCKET_EVENTS.PRESENCE_CHANGED, { userId: user.id, online });
         await setInCall(user.id, false);
         await redis.srem('matching:queue', user.id);
         await redis.del(`matchmeta:${user.id}`);
@@ -291,17 +295,26 @@ function registerCallHandlers(server: SocketServer) {
         await redis.srem('matching:queue', user.id);
         await redis.del(`matchmeta:${user.id}`);
         void setInCall(user.id, true);
-        await socket.join(`session:${payload.sessionId}`);
+        const roomName = `session:${payload.sessionId}`;
+        const peers = await server.in(roomName).fetchSockets();
+        await socket.join(roomName);
         const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
-        if (session && session.status === 'PENDING') {
+        const accepted = session?.status === 'PENDING'
+          && (session.type !== 'SOCIAL' || peers.some((peer) => (peer.data.user as { id?: string } | undefined)?.id !== user.id));
+        if (session && accepted) {
           await prisma.session.update({ where: { id: session.id }, data: { status: 'ACTIVE', startedAt: new Date() } });
+          for (const { userId } of await prisma.sessionParticipant.findMany({
+            where: { sessionId: session.id },
+            select: { userId: true },
+          })) {
+            server.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ACCEPTED, { sessionId: session.id, userId: user.id });
+          }
         }
         // Rejoin allowed: clear previous leftAt so refresh/reconnect works
         await prisma.sessionParticipant.updateMany({
           where: { sessionId: payload.sessionId, userId: user.id, leftAt: { not: null } },
           data: { leftAt: null },
         });
-        socket.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CALL_ACCEPTED, { userId: user.id });
       } catch (err) {
         console.error('[socket] call:join-room failed:', err);
       }
@@ -316,6 +329,28 @@ function registerCallHandlers(server: SocketServer) {
         where: { sessionId: payload.sessionId, userId: user.id },
       });
       if (!participant) return;
+      const session = await prisma.session.findUnique({ where: { id: payload.sessionId } });
+      if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') return;
+      if (session?.status === 'PENDING') {
+        await prisma.session.updateMany({
+          where: { id: session.id, status: 'PENDING' },
+          data: { status: 'CANCELLED', endedAt: new Date() },
+        });
+        await prisma.sessionParticipant.updateMany({
+          where: { sessionId: session.id, leftAt: null },
+          data: { leftAt: new Date() },
+        });
+        const participants = await prisma.sessionParticipant.findMany({
+          where: { sessionId: session.id },
+          select: { userId: true },
+        });
+        for (const { userId } of participants) {
+          server.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
+        }
+        server.to(`session:${session.id}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
+        await deleteRoom(session.roomName);
+        return;
+      }
       await prisma.sessionParticipant.update({
         where: { id: participant.id },
         data: { leftAt: new Date() },
@@ -344,6 +379,11 @@ function registerCallHandlers(server: SocketServer) {
           const sessionId = room.slice(8);
           void (async () => {
             const user = socket.data.user as { id: string };
+            const session = await prisma.session.findUnique({
+              where: { id: sessionId },
+              select: { status: true },
+            });
+            if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') return;
             await prisma.sessionParticipant.updateMany({
               where: { sessionId, userId: user.id, leftAt: null },
               data: { leftAt: new Date() },

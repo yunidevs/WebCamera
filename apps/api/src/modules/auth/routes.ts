@@ -3,7 +3,15 @@ import type { Request, Response } from 'express';
 import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema, matchingPreferencesSchema } from '@vynk/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { authLimiter } from '../../middleware/rateLimit.js';
-import { requireAuth, setAuthCookies, clearAuthCookies, getRefreshCookie, signAccessToken } from '../../middleware/auth.js';
+import {
+  requireAuth,
+  setAuthCookies,
+  clearAuthCookies,
+  getRefreshCookie,
+  getAccessCookie,
+  signAccessToken,
+  revokeAccessToken,
+} from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
 import * as svc from './service.js';
 
@@ -45,14 +53,23 @@ authRouter.post('/onboarding', requireAuth, validateBody(onboardingSchema), asyn
 
 authRouter.post('/logout', async (req: Request, res: Response) => {
   const raw = getRefreshCookie(req);
-  if (raw) await svc.revokeRefreshToken(raw);
-  clearAuthCookies(res);
+  try {
+    await Promise.all([
+      raw ? svc.revokeRefreshToken(raw) : Promise.resolve(),
+      revokeAccessToken(getAccessCookie(req)),
+    ]);
+  } finally {
+    clearAuthCookies(res);
+  }
   res.json({ ok: true });
 });
 
 authRouter.post('/refresh', async (req: Request, res: Response) => {
   const raw = getRefreshCookie(req);
-  if (!raw) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'No refresh token' });
+  if (!raw) {
+    clearAuthCookies(res);
+    return res.status(401).json({ code: 'UNAUTHORIZED', message: 'No refresh token' });
+  }
   const record = await svc.verifyRefreshToken(raw);
   if (!record) {
     // Reuse detection: a rotated/revoked refresh token presented after the
@@ -61,6 +78,7 @@ authRouter.post('/refresh', async (req: Request, res: Response) => {
     if (stale?.revokedAt && Date.now() - stale.revokedAt.getTime() > 20_000) {
       await svc.revokeAllUserTokens(stale.userId);
     }
+    clearAuthCookies(res);
     return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Invalid refresh token' });
   }
   await svc.revokeRefreshToken(raw);

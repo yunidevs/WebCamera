@@ -25,7 +25,7 @@ function VerifyInner() {
       {state === "loading" && <p className="text-text-dim">{t("auth.verifying")}</p>}
       {state === "ok" && <p className="text-success">{t("auth.verified")}</p>}
       {state === "fail" && <p className="text-danger">{t("auth.invalidLink")}</p>}
-      <Link href="/social" className="mt-4 inline-block text-primary-light hover:underline">{t("auth.continueToVynk")}</Link>
+      <Link href="/social" className="mt-4 inline-block text-primary-light hover:underline">{t("auth.continueToProMeetHub")}</Link>
     </Card>
   );
 }

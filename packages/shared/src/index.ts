@@ -14,6 +14,7 @@ export const SOCKET_EVENTS = {
   CALL_PARTICIPANT_DISCONNECTED: "call:participant-disconnected",
   CALL_NEXT: "call:next",
   CALL_RECONNECTING: "call:reconnecting",
+  PRESENCE_CHANGED: "presence:changed",
   // private sessions
   PRIVATE_SESSION_REQUESTED: "private-session:requested",
   PRIVATE_SESSION_ACCEPTED: "private-session:accepted",

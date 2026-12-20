@@ -1,6 +1,6 @@
-# VYNK
+# ProMeetHub
 
-Global 1:1 video calling platform — Social (free random calls) + Private (verified paid sessions).
+Live video conversation platform — Social (free random calls) + Private (verified paid sessions).
 
 ## Stack
 

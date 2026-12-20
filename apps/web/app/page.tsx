@@ -200,7 +200,7 @@ function CtaBand() {
     <section className="relative overflow-hidden border-t border-border/50">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(83,109,255,0.1),transparent_65%)]" />
       <div className="relative mx-auto max-w-3xl px-5 py-20 text-center sm:px-6 md:py-28">
-        <p className="mb-5 text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-light">VYNK</p>
+        <p className="mb-5 text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-light">ProMeetHub</p>
         <h2 className="font-display text-4xl font-medium leading-tight md:text-6xl">
           {t("landing.ctaTitle1")} <em className="text-primary-light">{t("landing.ctaTitle2")}</em>
         </h2>

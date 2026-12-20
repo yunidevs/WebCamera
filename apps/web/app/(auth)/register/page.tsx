@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GoogleButton } from "@/components/GoogleButton";
 import { LocaleSelect } from "@/components/Nav";
-import { Logo } from "@/components/ui";
+import { Logo, Spinner } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useT } from "@/lib/i18n";
 
@@ -18,6 +18,14 @@ export default function RegisterPage() {
   useEffect(() => {
     if (!loading && user) router.replace("/social");
   }, [user, loading, router]);
+
+  if (loading || user) {
+    return (
+      <main className="flex min-h-[100dvh] items-center justify-center bg-bg">
+        <Spinner className="h-8 w-8" />
+      </main>
+    );
+  }
 
   return (
     <main className="safe-y relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-5 py-10">

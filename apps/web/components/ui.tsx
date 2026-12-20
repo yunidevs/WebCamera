@@ -5,15 +5,22 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/stores/auth";
 
-/** Wordmark — the electric-blue "V" is VYNK's interface signature. */
+/** ProMeetHub wordmark and meeting icon. */
 export function Logo({ href = "/", className = "" }: { href?: string; className?: string }) {
   return (
     <Link
       href={href}
-      className={`focus-ring font-display text-[1.65rem] font-medium leading-none tracking-tight text-text ${className}`}
-      aria-label="VYNK"
+      className={`focus-ring inline-flex items-center gap-2 font-display text-[1.45rem] font-semibold leading-none tracking-tight text-text ${className}`}
+      aria-label="ProMeetHub"
     >
-      <span className="text-primary-light">V</span>YNK
+      <svg aria-hidden="true" viewBox="0 0 32 32" className="h-8 w-8 shrink-0">
+        <rect width="32" height="32" rx="10" fill="#111a33" />
+        <circle cx="13" cy="12" r="3.25" fill="#72ddff" />
+        <circle cx="22" cy="14" r="2.75" fill="#9b8cff" />
+        <path d="M6.5 24c.55-3.7 3.1-6 6.5-6s5.95 2.3 6.5 6" fill="none" stroke="#72ddff" strokeLinecap="round" strokeWidth="2.5" />
+        <path d="M19 19.2c.75-.8 1.75-1.2 3-1.2 2.1 0 3.6 1.45 4 4" fill="none" stroke="#9b8cff" strokeLinecap="round" strokeWidth="2.5" />
+      </svg>
+      <span>ProMeet<span className="text-primary-light">Hub</span></span>
     </Link>
   );
 }

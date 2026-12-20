@@ -22,6 +22,7 @@ import {
   PhoneOff,
   Flag,
   Repeat,
+  SwitchCamera,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -29,6 +30,8 @@ import { Button } from "@/components/ui";
 import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/stores/auth";
 import { useNetStore, type NetMode } from "@/lib/network";
+import { getCallDirection, clearCallDirection } from "@/lib/callPartner";
+import { startCallTone, stopCallTone } from "@/lib/callTone";
 import {
   useCallQuality,
   applyCaptureProfile,
@@ -104,6 +107,7 @@ export function CallRoom({
   onNext,
   onEnded,
   onReport,
+  children,
 }: Props) {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -119,6 +123,7 @@ export function CallRoom({
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [showDevices, setShowDevices] = useState(false);
   const [swapped, setSwapped] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [pipOffset, setPipOffset] = useState({ x: 0, y: 0 });
   const [pipDragging, setPipDragging] = useState(false);
   const pipDrag = useRef<{ px: number; py: number; bx: number; by: number; w: number; h: number } | null>(null);
@@ -130,6 +135,65 @@ export function CallRoom({
   const quality = useCallQuality(roomRef, state === "connected" || state === "reconnecting");
   const [qualityNotice, setQualityNotice] = useState("");
   const prevTargetProfile = useRef<CaptureProfileName | null>(null);
+  const controlsVisibleRef = useRef(true);
+  const controlsInteractingRef = useRef(false);
+  const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showDevicesRef = useRef(false);
+  showDevicesRef.current = showDevices;
+
+  const clearControlsTimer = useCallback(() => {
+    if (controlsTimerRef.current) {
+      clearTimeout(controlsTimerRef.current);
+      controlsTimerRef.current = null;
+    }
+  }, []);
+
+  const setControls = useCallback((visible: boolean) => {
+    controlsVisibleRef.current = visible;
+    setControlsVisible(visible);
+  }, []);
+
+  const scheduleControlsHide = useCallback(() => {
+    clearControlsTimer();
+    controlsTimerRef.current = setTimeout(() => {
+      if (!controlsInteractingRef.current && !showDevicesRef.current) setControls(false);
+    }, 4500);
+  }, [clearControlsTimer, setControls]);
+
+  const revealControls = useCallback(() => {
+    setControls(true);
+    scheduleControlsHide();
+  }, [scheduleControlsHide, setControls]);
+
+  const toggleStageControls = (event: React.MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("[data-call-controls], button, input, a")) return;
+    if (controlsVisibleRef.current) {
+      clearControlsTimer();
+      setControls(false);
+    } else {
+      revealControls();
+    }
+  };
+
+  const beginControlsInteraction = () => {
+    controlsInteractingRef.current = true;
+    clearControlsTimer();
+  };
+
+  const endControlsInteraction = () => {
+    controlsInteractingRef.current = false;
+    scheduleControlsHide();
+  };
+
+  const handleControlsBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) scheduleControlsHide();
+  };
+
+  useEffect(() => {
+    setControls(true);
+    scheduleControlsHide();
+    return clearControlsTimer;
+  }, [clearControlsTimer, scheduleControlsHide, setControls, sessionId, state]);
 
   const cleanup = useCallback(async () => {
     const r = roomRef.current;
@@ -142,9 +206,10 @@ export function CallRoom({
   const finish = useCallback((s: CallState) => {
     if (endedRef.current) return;
     endedRef.current = true;
+    stopCallTone(sessionId);
     setState(s);
     void cleanup();
-  }, [cleanup]);
+  }, [cleanup, sessionId]);
 
   useEffect(() => {
     if (!billingEndpoint || state !== "connected") return;
@@ -189,11 +254,17 @@ export function CallRoom({
 
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, _p: RemoteParticipant) => {
       if (isActive()) {
+        stopCallTone(sessionId);
         setRemoteUp(true);
         attachRemoteTrack(track);
       }
     });
-    room.on(RoomEvent.ParticipantConnected, () => { if (isActive()) setRemoteUp(true); });
+    room.on(RoomEvent.ParticipantConnected, () => {
+      if (isActive()) {
+        stopCallTone(sessionId);
+        setRemoteUp(true);
+      }
+    });
     room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => track.detach());
     room.on(RoomEvent.LocalTrackPublished, (pub) => {
       if (isActive() && pub.kind === Track.Kind.Video && localVideoRef.current && pub.track) {
@@ -258,6 +329,17 @@ export function CallRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  useEffect(() => {
+    if (getCallDirection() !== "outgoing") return;
+    startCallTone(sessionId, "outgoing");
+    const timeout = window.setTimeout(() => stopCallTone(sessionId), 60_000);
+    return () => {
+      window.clearTimeout(timeout);
+      stopCallTone(sessionId);
+      clearCallDirection();
+    };
+  }, [sessionId]);
+
   // timer
   useEffect(() => {
     if (state !== "connected") return;
@@ -268,12 +350,12 @@ export function CallRoom({
   // ---- adaptive quality: pick the worse of (network mode, measured call quality)
   const PROFILE_RANK: Record<CaptureProfileName, number> = { high: 0, medium: 1, low: 2, minimal: 3 };
   useEffect(() => {
-    if (state !== "connected") return;
+    if (state !== "connected" && state !== "reconnecting") return;
     const byNet = profileForNetMode(netMode);
-    const byCall = profileForQuality(quality.quality);
+    const byCall = state === "reconnecting" ? "minimal" : profileForQuality(quality.quality);
     const target = PROFILE_RANK[byCall] > PROFILE_RANK[byNet] ? byCall : byNet;
     if (appliedProfile.current == null) {
-      // Seed with the join-time baseline so we don't restartTrack() for nothing.
+      // Seed with the join-time baseline to avoid changing capture unnecessarily.
       appliedProfile.current = byNet;
       if (target !== byNet) {
         void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
@@ -281,16 +363,26 @@ export function CallRoom({
           setTimeout(() => setQualityNotice(""), 5000);
         });
       }
+      if (netMode !== "good") {
+        setQualityNotice(netMode === "extreme" ? t("call.noticeSlow") : t("call.noticeLimited"));
+        setTimeout(() => setQualityNotice(""), 5000);
+      }
       return;
     }
     if (target !== appliedProfile.current) {
-      const downgraded = PROFILE_RANK[target] > PROFILE_RANK[appliedProfile.current];
-      void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
+      const current = appliedProfile.current;
+      const downgraded = PROFILE_RANK[target] > PROFILE_RANK[current];
+      const apply = () => applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
         if (downgraded) {
           setQualityNotice(t("call.noticeSlow"));
           setTimeout(() => setQualityNotice(""), 5000);
         }
       });
+      if (!downgraded) {
+        const recovery = window.setTimeout(() => { void apply(); }, 9000);
+        return () => window.clearTimeout(recovery);
+      }
+      void apply();
       prevTargetProfile.current = target;
     }
   }, [state, netMode, quality.quality]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -357,6 +449,22 @@ export function CallRoom({
       setErrorMsg((e as Error).message);
     }
   }, [camOn]);
+
+  const switchCamera = useCallback(async () => {
+    const room = roomRef.current;
+    const cameras = devices.filter((device) => device.kind === "videoinput");
+    if (!room || cameras.length < 2) return;
+    const currentDeviceId = room.localParticipant
+      .getTrackPublication(Track.Source.Camera)
+      ?.track?.mediaStreamTrack.getSettings().deviceId;
+    const currentIndex = cameras.findIndex((device) => device.deviceId === currentDeviceId);
+    const nextIndex = currentIndex < 0 ? 1 : (currentIndex + 1) % cameras.length;
+    try {
+      await room.switchActiveDevice("videoinput", cameras[nextIndex]!.deviceId);
+    } catch (e) {
+      setErrorMsg((e as Error).message);
+    }
+  }, [devices]);
 
   const switchDevice = useCallback(async (deviceId: string, kind: "videoinput" | "audioinput") => {
     const room = roomRef.current;
@@ -457,7 +565,10 @@ export function CallRoom({
   } as const;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black">
+    <div
+      className="relative h-full w-full touch-manipulation overflow-hidden bg-black outline-none"
+      onClick={toggleStageControls}
+    >
       {/* Remote video — fullscreen unless swapped into the PiP slot */}
       <div className={`${remoteCls} ${swapped && pipDragging ? "transition-none" : ""}`} {...(swapped ? pipInteraction : {})}>
         <video
@@ -499,7 +610,7 @@ export function CallRoom({
             onClick={(e) => { e.stopPropagation(); setSwapped(true); }}
             onDoubleClick={(e) => e.stopPropagation()}
             aria-label={t("call.showMyCam")}
-            className="focus-ring absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
+            className={`focus-ring absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
           >
             <Repeat size={14} />
           </button>
@@ -549,8 +660,17 @@ export function CallRoom({
       )}
 
       {/* Top bar — overlaid on the main video */}
-      <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-10">
-        <div className="scrim-top safe-x flex items-center justify-between px-4 pb-6 pt-3">
+      <div
+        data-call-controls
+        className={`safe-top pointer-events-none absolute inset-x-0 top-0 z-10 transition-opacity duration-300 ${controlsVisible ? "opacity-100" : "opacity-0"}`}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDownCapture={beginControlsInteraction}
+        onPointerUpCapture={endControlsInteraction}
+        onPointerCancelCapture={endControlsInteraction}
+        onFocusCapture={revealControls}
+        onBlurCapture={handleControlsBlur}
+      >
+        <div className={`scrim-top safe-x flex items-center justify-between px-4 pb-6 pt-3 ${controlsVisible ? "pointer-events-auto" : "pointer-events-none"}`}>
           <div className="pointer-events-auto flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 items-center gap-2.5 rounded-full bg-black/45 py-1.5 pl-4 pr-3.5 text-sm font-medium text-white ring-1 ring-white/15 backdrop-blur-md">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-online" />
@@ -561,16 +681,15 @@ export function CallRoom({
                 {mm}:{ss}
               </span>
             )}
-            {state === "connected" && ["fair", "poor", "bad"].includes(quality.quality) && (
+            {state === "connected" && (netMode !== "good" || ["fair", "poor", "bad"].includes(quality.quality)) && (
               <span
                 className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 backdrop-blur-md ${
                   quality.quality === "fair"
                     ? "bg-warning/15 text-warning ring-warning/30"
                     : "bg-red-500/20 text-red-200 ring-red-300/30"
                 }`}
-                title={quality.rttMs != null ? `RTT ${Math.round(quality.rttMs)} ms` : undefined}
               >
-                {quality.quality === "fair" ? t("call.qualityFair") : quality.quality === "poor" ? t("call.qualityPoor") : t("call.qualityBad")}
+                {t("call.connectionSlow")}
               </span>
             )}
             {!micOn && (
@@ -608,14 +727,29 @@ export function CallRoom({
       </div>
 
       {/* Control bar — overlaid on the main video */}
-      <div className="scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-4 pt-10">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/10 bg-bg/70 p-2 shadow-[var(--shadow-lift)] backdrop-blur-md sm:gap-3">
+      <div
+        data-call-controls
+        data-testid="call-controls"
+        className={`scrim-bottom safe-bottom safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 pb-3 pt-10 transition-opacity duration-300 sm:px-4 sm:pb-4 ${controlsVisible ? "opacity-100" : "opacity-0"}`}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDownCapture={beginControlsInteraction}
+        onPointerUpCapture={endControlsInteraction}
+        onPointerCancelCapture={endControlsInteraction}
+        onFocusCapture={revealControls}
+        onBlurCapture={handleControlsBlur}
+      >
+        <div className={`mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl border border-white/10 bg-bg/70 p-2 shadow-[var(--shadow-lift)] backdrop-blur-md sm:flex-nowrap sm:gap-3 ${controlsVisible ? "pointer-events-auto" : "pointer-events-none"}`}>
           <IconBtn onClick={() => void toggleMic()} active={micOn} label={micOn ? t("call.muteMic") : t("call.unmuteMic")}>
             {micOn ? <Mic size={20} /> : <MicOff size={20} />}
           </IconBtn>
           <IconBtn onClick={() => void toggleCam()} active={camOn} label={camOn ? t("call.camOff") : t("call.camOn")}>
             {camOn ? <Video size={20} /> : <VideoOff size={20} />}
           </IconBtn>
+          {devices.filter((device) => device.kind === "videoinput").length > 1 && (
+            <IconBtn onClick={() => void switchCamera()} label={t("call.switchCamera")}>
+              <SwitchCamera size={20} />
+            </IconBtn>
+          )}
           {showNext && (
             <IconBtn onClick={() => onNext?.()} label={t("call.next")}>
               <SkipForward size={20} />
@@ -627,7 +761,7 @@ export function CallRoom({
           <button
             onClick={() => onEnded?.()}
             aria-label={t("call.endCall")}
-            className="focus-ring flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white shadow-lg shadow-danger/50 transition-all duration-200 hover:bg-red-500 hover:shadow-danger/60 active:scale-90"
+            className="focus-ring flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-danger text-white shadow-lg shadow-danger/50 transition-all duration-200 hover:bg-red-500 hover:shadow-danger/60 active:scale-90"
           >
             <PhoneOff size={22} />
           </button>
@@ -636,7 +770,16 @@ export function CallRoom({
 
       {/* Device picker — bottom sheet */}
       {showDevices && (
-        <div className="safe-bottom safe-x absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[55dvh] overflow-y-auto rounded-3xl border border-border bg-surface/95 p-4 shadow-[var(--shadow-lift)] backdrop-blur-xl sm:left-1/2 sm:right-auto sm:w-80 sm:-translate-x-1/2">
+        <div
+          data-call-controls
+          className="safe-bottom safe-x absolute inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-30 max-h-[55dvh] overflow-y-auto rounded-3xl border border-border bg-surface/95 p-4 shadow-[var(--shadow-lift)] backdrop-blur-xl sm:left-1/2 sm:right-auto sm:w-80 sm:-translate-x-1/2"
+          onClick={(event) => event.stopPropagation()}
+          onPointerDownCapture={beginControlsInteraction}
+          onPointerUpCapture={endControlsInteraction}
+          onPointerCancelCapture={endControlsInteraction}
+          onFocusCapture={revealControls}
+          onBlurCapture={handleControlsBlur}
+        >
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-faint">{t("call.camera")}</p>
           {devices.filter((d) => d.kind === "videoinput").map((d) => (
             <button key={d.deviceId} onClick={() => void switchDevice(d.deviceId, "videoinput")} className="focus-ring block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm text-text transition hover:bg-surface-2">
@@ -650,6 +793,20 @@ export function CallRoom({
             </button>
           ))}
           {devices.length === 0 && <p className="text-sm text-text-dim">{t("call.noDevices")}</p>}
+        </div>
+      )}
+      {children && (
+        <div
+          data-call-controls
+          className={`absolute right-3 top-[calc(4.5rem+env(safe-area-inset-top))] z-20 transition-opacity duration-300 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDownCapture={beginControlsInteraction}
+          onPointerUpCapture={endControlsInteraction}
+          onPointerCancelCapture={endControlsInteraction}
+          onFocusCapture={revealControls}
+          onBlurCapture={handleControlsBlur}
+        >
+          {children}
         </div>
       )}
     </div>

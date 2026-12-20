@@ -19,8 +19,8 @@ import { authRouter } from './modules/auth/routes.js';
 import { profilesRouter } from './modules/profiles/routes.js';
 import { blocksRouter } from './modules/blocks/routes.js';
 import { reportsRouter } from './modules/reports/routes.js';
-import { callsRouter } from './modules/calls/routes.js';
-import { roomsRouter } from './modules/rooms/routes.js';
+import { callsRouter, sweepExpiredDirectCalls } from './modules/calls/routes.js';
+import { roomsRouter, sweepInactiveGroupRooms } from './modules/rooms/routes.js';
 import { walletRouter } from './modules/wallets/routes.js';
 import { paymentsRouter } from './modules/payments/routes.js';
 import { verificationRouter } from './modules/verification/routes.js';
@@ -100,12 +100,30 @@ app.use(errorHandler);
 const server = http.createServer(app);
 initSocket(server);
 
+const roomSweepTimer = setInterval(() => {
+  void sweepInactiveGroupRooms().catch((error: unknown) => {
+    console.error('[rooms] background presence sweep failed:', error);
+  });
+}, 30_000);
+roomSweepTimer.unref();
+const callSweepTimer = setInterval(() => {
+  void sweepExpiredDirectCalls().catch((error: unknown) => {
+    console.error('[calls] pending call sweep failed:', error);
+  });
+}, 5_000);
+callSweepTimer.unref();
+void sweepInactiveGroupRooms().catch((error: unknown) => {
+  console.error('[rooms] initial presence sweep failed:', error);
+});
+
 const port = env.PORT ?? env.API_PORT;
 server.listen(port, () => {
   console.log(`[vynk-api] listening on http://localhost:${port}`);
 });
 
 process.on('SIGTERM', async () => {
+  clearInterval(roomSweepTimer);
+  clearInterval(callSweepTimer);
   await prisma.$disconnect();
   redis.disconnect();
   server.close(() => process.exit(0));

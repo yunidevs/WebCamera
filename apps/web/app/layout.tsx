@@ -9,9 +9,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "VYNK — Private video conversations with real people",
+  title: "ProMeetHub — Live video conversations",
   description:
-    "VYNK is a premium 1:1 video chat platform. Meet real people from around the world — private, instant and beautifully simple.",
+    "ProMeetHub brings people together through private live video conversations.",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

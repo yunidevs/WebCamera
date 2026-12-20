@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AudioPresets, Track, VideoPresets, type Room, type RoomOptions } from "livekit-client";
-import { pushCallSignal, type NetMode } from "./network";
+import { clearCallSignal, pushCallSignal, type NetMode } from "./network";
 
 export type CallQuality =
   | "excellent"
@@ -19,12 +19,16 @@ export interface QualitySample {
   jitterMs: number | null;
   sendKbps: number | null;
   recvKbps: number | null;
+  availableSendKbps: number | null;
 }
 
 const SAMPLE_MS = 3000;
 
 interface Engines {
-  publisher?: { getStats?: () => Promise<RTCStatsReport> | undefined };
+  publisher?: {
+    getStats?: () => Promise<RTCStatsReport> | undefined;
+    getSenders?: () => RTCRtpSender[];
+  };
   subscriber?: { getStats?: () => Promise<RTCStatsReport> | undefined };
 }
 
@@ -61,11 +65,16 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
     jitterMs: null,
     sendKbps: null,
     recvKbps: null,
+    availableSendKbps: null,
   });
   const prevCounters = useRef(new Map<string, { recv: number; lost: number; sent: number; received: number }>());
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      clearCallSignal();
+      return;
+    }
+    clearCallSignal();
     const prev = prevCounters.current;
     prev.clear();
     let cancelled = false;
@@ -94,11 +103,17 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
         let jitterMs: number | null = null;
         let bytesSentDelta = 0;
         let bytesRecvDelta = 0;
+        const availableRates: number[] = [];
 
         for (const report of [pub, sub]) {
           if (!report) continue;
           report.forEach((s) => {
             const st = s as Record<string, unknown>;
+            if (st.type === "candidate-pair" && st.nominated === true && st.state === "succeeded"
+              && typeof st.availableOutgoingBitrate === "number"
+              && st.availableOutgoingBitrate > 0) {
+              availableRates.push(st.availableOutgoingBitrate / 1000);
+            }
             if (st.type === "inbound-rtp" && isMedia(st)) {
               const key = `in:${s.id}`;
               const p = prev.get(key) ?? { recv: 0, lost: 0, sent: 0, received: 0 };
@@ -107,8 +122,10 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
               lostDelta += Math.max(0, lost - p.lost);
               mediaDelta += Math.max(0, recv - p.recv) + Math.max(0, lost - p.lost);
               prev.set(key, { ...p, recv, lost });
-              const j = Number(st.jitter ?? 0) * 1000;
-              if (jitterMs == null || j > jitterMs) jitterMs = j;
+              if (typeof st.jitter === "number" && Number(st.packetsReceived ?? 0) > 0) {
+                const j = st.jitter * 1000;
+                if (jitterMs == null || j > jitterMs) jitterMs = j;
+              }
             } else if (st.type === "outbound-rtp" && isMedia(st)) {
               const key = `out:${s.id}`;
               const p = prev.get(key) ?? { recv: 0, lost: 0, sent: 0, received: 0 };
@@ -133,15 +150,19 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
         const intervalLoss = mediaDelta > 0 ? (lostDelta / mediaDelta) * 100 : null;
         const sendKbps = (bytesSentDelta * 8) / 1000 / dt;
         const recvKbps = (bytesRecvDelta * 8) / 1000 / dt;
+        const availableSendKbps = availableRates.length ? Math.min(...availableRates) : null;
 
         let quality: CallQuality;
-        if (rttMs == null && intervalLoss == null) {
+        if (rttMs == null && intervalLoss == null && jitterMs == null && availableSendKbps == null) {
           quality = "good"; // stats not populated yet — assume ok
-        } else if ((rttMs ?? 0) > 700 || (intervalLoss ?? 0) > 15) {
+        } else if ((availableSendKbps != null && availableSendKbps < 180)
+          || (rttMs ?? 0) > 700 || (intervalLoss ?? 0) > 15) {
           quality = "bad";
-        } else if ((rttMs ?? 0) > 400 || (intervalLoss ?? 0) > 8 || (jitterMs ?? 0) > 60) {
+        } else if ((availableSendKbps != null && availableSendKbps < 350)
+          || (rttMs ?? 0) > 400 || (intervalLoss ?? 0) > 8 || (jitterMs ?? 0) > 60) {
           quality = "poor";
-        } else if ((rttMs ?? 0) > 200 || (intervalLoss ?? 0) > 3 || (jitterMs ?? 0) > 30) {
+        } else if ((availableSendKbps != null && availableSendKbps < 650)
+          || (rttMs ?? 0) > 200 || (intervalLoss ?? 0) > 3 || (jitterMs ?? 0) > 30) {
           quality = "fair";
         } else if ((rttMs ?? 0) > 100 || (intervalLoss ?? 0) > 1) {
           quality = "good";
@@ -149,11 +170,13 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
           quality = "excellent";
         }
 
-        setSample({ quality, rttMs, lossPct: intervalLoss, jitterMs, sendKbps, recvKbps });
+        setSample({ quality, rttMs, lossPct: intervalLoss, jitterMs, sendKbps, recvKbps, availableSendKbps });
 
         const net: NetMode =
           quality === "bad" || quality === "poor" ? "extreme" : quality === "fair" ? "limited" : "good";
-        pushCallSignal(net);
+        if (rttMs != null || intervalLoss != null || jitterMs != null || availableSendKbps != null) {
+          pushCallSignal(net);
+        }
       } catch {
         /* getStats unsupported or PC closed */
       }
@@ -164,6 +187,7 @@ export function useCallQuality(roomRef: React.RefObject<Room | null>, active: bo
     return () => {
       cancelled = true;
       clearInterval(timer);
+      clearCallSignal();
     };
   }, [active, roomRef]);
 
@@ -175,7 +199,7 @@ export const CAPTURE_PROFILES = {
   high: { resolution: { width: 1280, height: 720, frameRate: 30 }, maxBitrate: 1_400_000 },
   medium: { resolution: { width: 640, height: 480, frameRate: 24 }, maxBitrate: 700_000 },
   low: { resolution: { width: 320, height: 240, frameRate: 15 }, maxBitrate: 300_000 },
-  minimal: { resolution: { width: 160, height: 120, frameRate: 10 }, maxBitrate: 120_000 },
+  minimal: { resolution: { width: 256, height: 144, frameRate: 12 }, maxBitrate: 110_000 },
 } as const;
 
 export type CaptureProfileName = keyof typeof CAPTURE_PROFILES;
@@ -202,7 +226,7 @@ void PROFILE_ORDER;
 export function profileForNetMode(mode: NetMode): CaptureProfileName {
   switch (mode) {
     case "extreme":
-      return "low";
+      return "minimal";
     case "limited":
       return "medium";
     default:
@@ -238,10 +262,10 @@ export function roomOptionsForNetMode(mode: NetMode): RoomOptions {
       videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
     };
   } else if (mode === "extreme") {
-    base.videoCaptureDefaults = { resolution: { width: 320, height: 240, frameRate: 15 } };
+    base.videoCaptureDefaults = { resolution: { width: 256, height: 144, frameRate: 12 } };
     base.publishDefaults = {
       ...base.publishDefaults,
-      videoEncoding: { maxBitrate: 250_000, maxFramerate: 15 },
+      videoEncoding: { maxBitrate: 110_000, maxFramerate: 12 },
       videoSimulcastLayers: [VideoPresets.h180],
     };
   }
@@ -249,9 +273,8 @@ export function roomOptionsForNetMode(mode: NetMode): RoomOptions {
 }
 
 /**
- * Applies a capture profile to the local camera track via restartTrack().
- * Only restarts when the target profile actually changes — restarting the
- * camera is expensive (device re-acquisition).
+ * Applies camera constraints and sender limits without renegotiating the room.
+ * restartTrack is only used when native track constraints are unavailable.
  */
 export async function applyCaptureProfile(
   room: Room | null,
@@ -262,12 +285,51 @@ export async function applyCaptureProfile(
   const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
   const track = pub?.track;
   if (!track || track.kind !== "video") return;
-  const local = track as { restartTrack?: (o?: { resolution?: { width: number; height: number; frameRate?: number } }) => Promise<void> };
-  if (typeof local.restartTrack !== "function") return;
-  try {
-    await local.restartTrack({ resolution: CAPTURE_PROFILES[target].resolution });
-    appliedRef.current = target;
-  } catch {
-    /* device busy or unsupported — keep previous profile */
+  const local = track as {
+    restartTrack?: (o?: { resolution?: { width: number; height: number; frameRate?: number } }) => Promise<void>;
+    mediaStreamTrack?: MediaStreamTrack;
+  };
+  const profile = CAPTURE_PROFILES[target];
+  let captureApplied = false;
+  if (local.mediaStreamTrack?.applyConstraints) {
+    try {
+      await local.mediaStreamTrack.applyConstraints({
+        width: { ideal: profile.resolution.width },
+        height: { ideal: profile.resolution.height },
+        frameRate: { ideal: profile.resolution.frameRate },
+      });
+      captureApplied = true;
+    } catch {
+      if (!local.restartTrack) return;
+    }
   }
+  if (!captureApplied) {
+    if (!local.restartTrack) return;
+    try {
+      await local.restartTrack({ resolution: profile.resolution });
+      captureApplied = true;
+    } catch {
+      return;
+    }
+  }
+
+  const sender = enginesOf(room)?.publisher?.getSenders?.()
+    .find((candidate) => candidate.track?.kind === "video");
+  if (sender?.getParameters && sender.setParameters) {
+    try {
+      const parameters = sender.getParameters();
+      if (parameters.encodings?.length) {
+        const layerBitrate = Math.round(profile.maxBitrate / parameters.encodings.length);
+        parameters.encodings = parameters.encodings.map((encoding) => ({
+          ...encoding,
+          maxBitrate: layerBitrate,
+          maxFramerate: profile.resolution.frameRate,
+        }));
+        await sender.setParameters(parameters);
+      }
+    } catch (error) {
+      console.warn("[call-quality] could not update video bitrate:", error);
+    }
+  }
+  if (captureApplied) appliedRef.current = target;
 }

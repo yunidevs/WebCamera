@@ -34,7 +34,7 @@ async function remoteVideoReady(page: Page, timeout = 30_000) {
     .toBeGreaterThan(0);
 }
 
-test.describe("VYNK calls", () => {
+test.describe("ProMeetHub calls", () => {
   test("matching: two browsers pair and see each other", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
     await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
@@ -166,6 +166,55 @@ test.describe("VYNK calls", () => {
     expect(pageA.url()).not.toBe(firstCallUrl);
     await remoteVideoReady(pageA);
     await remoteVideoReady(pageB);
+
+    await ctxA.close();
+    await ctxB.close();
+  });
+
+  test("mobile call controls toggle on video taps and auto-hide after inactivity", async ({ browser }) => {
+    const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
+    await pageA.setViewportSize({ width: 390, height: 844 });
+    await pageB.setViewportSize({ width: 1365, height: 900 });
+    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
+    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await pageA.goto("/social/match");
+    await pageB.goto("/social/match");
+    await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
+    await remoteVideoReady(pageA);
+    await remoteVideoReady(pageB);
+
+    const controlsA = pageA.getByTestId("call-controls");
+    const controlsB = pageB.getByTestId("call-controls");
+    await expect(controlsA).toHaveCSS("opacity", "1");
+    await expect(controlsB).toHaveCSS("opacity", "1");
+
+    const [remoteBox, localBox] = await Promise.all([
+      pageA.locator("video").nth(0).boundingBox(),
+      pageA.locator("video").nth(1).boundingBox(),
+    ]);
+    expect(remoteBox?.width).toBeGreaterThan(350);
+    expect(remoteBox?.height).toBeGreaterThan(800);
+    expect(localBox?.width).toBeLessThan((remoteBox?.width ?? 0) * 0.6);
+    expect(await pageA.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
+    await pageA.screenshot({ path: "test-results/call-mobile-controls-visible.png" });
+    await pageB.screenshot({ path: "test-results/call-desktop-controls-visible.png" });
+
+    const remoteVideo = pageA.locator("video").first();
+    await remoteVideo.click({ position: { x: 180, y: 380 } });
+    await expect.poll(() => controlsA.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+    await pageA.screenshot({ path: "test-results/call-mobile-controls-hidden.png" });
+
+    await remoteVideo.click({ position: { x: 180, y: 380 } });
+    await expect.poll(() => controlsA.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    const hangup = pageA.getByLabel(/finalizar llamada|end call/i);
+    await expect(hangup.locator("svg.lucide-phone-off")).toHaveCount(1);
+    await expect(hangup).toHaveCSS("border-radius", "9999px");
+
+    await expect.poll(
+      () => controlsA.evaluate((el) => getComputedStyle(el).opacity),
+      { timeout: 7_000 },
+    ).toBe("0");
 
     await ctxA.close();
     await ctxB.close();

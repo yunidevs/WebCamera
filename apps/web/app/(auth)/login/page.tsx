@@ -11,7 +11,7 @@ import { useAuth, type AuthUser } from "@/stores/auth";
 import { useT } from "@/lib/i18n";
 import { GoogleButton } from "@/components/GoogleButton";
 import { LocaleSelect } from "@/components/Nav";
-import { Button, Field, Input, Logo } from "@/components/ui";
+import { Button, Field, Input, Logo, Spinner } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,6 +29,14 @@ export default function LoginPage() {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   });
+
+  if (sessionLoading || user) {
+    return (
+      <main className="flex min-h-[100dvh] items-center justify-center bg-bg">
+        <Spinner className="h-8 w-8" />
+      </main>
+    );
+  }
 
   async function onSubmit(data: LoginInput) {
     setError("");
@@ -89,7 +97,7 @@ export default function LoginPage() {
         )}
 
         <p className="mt-8 text-sm text-text-dim">
-          {t("auth.newToVynk")}{" "}
+          {t("auth.newToProMeetHub")}{" "}
           <Link href="/register" className="font-medium text-primary-light hover:underline">
             {t("auth.createAccount")}
           </Link>

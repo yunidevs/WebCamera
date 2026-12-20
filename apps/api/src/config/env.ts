@@ -6,6 +6,7 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().default(4000),
   PORT: z.coerce.number().optional(), // Render/PaaS inject this; takes precedence over API_PORT
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
   EXTRA_ORIGINS: z.string().default(''), // comma-separated extra allowed origins
   DATABASE_URL: z.string(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
@@ -16,6 +17,9 @@ const envSchema = z.object({
   LIVEKIT_URL: z.string().default('ws://localhost:7880'),
   LIVEKIT_API_KEY: z.string().default('devkey'),
   LIVEKIT_API_SECRET: z.string().default('secret'),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:admin@vynk.app'),
   PAYMENTS_MODE: z.enum(['demo', 'mercadopago']).default('demo'),
   MERCADOPAGO_ACCESS_TOKEN: z.string().optional(),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),

@@ -6,11 +6,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import type { Prisma } from '@prisma/client';
 import { profileUpdateSchema, preferencesSchema, paginationSchema, discoveryFilterSchema } from '@vynk/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
-import { getPresence } from '../../infrastructure/presence.js';
+import { getOnlineUserIds, getPresence } from '../../infrastructure/presence.js';
 import { HttpError } from '../../middleware/error.js';
 
 export const profilesRouter: Router = Router();
@@ -121,7 +122,8 @@ profilesRouter.get('/', requireAuth, validateQuery(discoveryFilterSchema), async
   const countryFilter = country?.toUpperCase()
     ?? (me?.preferences?.matchingCountries?.length ? { in: me.preferences.matchingCountries } : undefined);
 
-  const where: any = {
+  const onlineUserIds = online === 'ONLINE' ? await getOnlineUserIds() : undefined;
+  const where: Prisma.ProfileWhereInput = {
     isPublic: true,
     ...(q ? {
       OR: [
@@ -132,7 +134,9 @@ profilesRouter.get('/', requireAuth, validateQuery(discoveryFilterSchema), async
     } : {}),
     ...(countryFilter ? { country: typeof countryFilter === 'string' ? countryFilter : countryFilter } : {}),
     user: {
-      id: { not: req.userId },
+      id: onlineUserIds
+        ? { not: req.userId!, in: onlineUserIds }
+        : { not: req.userId! },
       status: 'ACTIVE',
       role: { in: ['USER' as const, 'CREATOR' as const] },
       onboardingCompleted: true,
@@ -140,21 +144,17 @@ profilesRouter.get('/', requireAuth, validateQuery(discoveryFilterSchema), async
       ...(preferredGender ? { gender: { in: preferredGender } } : {}),
     },
   };
-  const [matched, totalMatched] = await Promise.all([
+  const [items, total] = await Promise.all([
     prisma.profile.findMany({
       where,
-      take: 5000,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
       include: { user: { select: { id: true, role: true, age: true, gender: true } } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.profile.count({ where }),
   ]);
-  const presence = await getPresence(matched.map((p) => p.user.id));
-  const present = online === 'ONLINE'
-    ? matched.filter((p) => presence.get(p.user.id)?.online)
-    : matched;
-  const total = online === 'ONLINE' ? present.length : totalMatched;
-  const items = present.slice((page - 1) * pageSize, page * pageSize);
+  const presence = await getPresence(items.map((p) => p.user.id));
   res.json({
     items: items.map((p) => {
       const pres = presence.get(p.user.id) ?? { online: false, inCall: false };

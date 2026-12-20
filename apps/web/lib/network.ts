@@ -13,11 +13,14 @@ interface NetState {
   mode: NetMode;
   /** What the auto-detection currently sees (before override) */
   detected: NetMode;
+  /** Real-time call stats are authoritative while media is active */
+  callSignal: NetMode | null;
   override: NetOverride;
   /** True while a latency probe is in flight */
   probing: boolean;
   setOverride: (o: NetOverride) => void;
   applyDetection: (m: NetMode) => void;
+  setCallSignal: (m: NetMode | null) => void;
   setProbing: (p: boolean) => void;
 }
 
@@ -30,6 +33,7 @@ function readOverride(): NetOverride {
 export const useNetStore = create<NetState>((set, get) => ({
   mode: "good",
   detected: "good",
+  callSignal: null,
   override: typeof window === "undefined" ? "auto" : readOverride(),
   probing: false,
   setOverride: (o) => {
@@ -37,12 +41,17 @@ export const useNetStore = create<NetState>((set, get) => ({
       if (o === "auto") window.localStorage.removeItem(STORAGE_KEY);
       else window.localStorage.setItem(STORAGE_KEY, o);
     } catch { /* storage unavailable */ }
-    set({ override: o, mode: o === "auto" ? get().detected : o });
+    const state = get();
+    set({ override: o, mode: o === "auto" ? state.callSignal ?? state.detected : o });
   },
   applyDetection: (m) => {
-    const { override } = get();
-    set({ detected: m, mode: override === "auto" ? m : override });
+    const { override, callSignal } = get();
+    set({ detected: m, mode: override === "auto" ? callSignal ?? m : override });
   },
+  setCallSignal: (m) => set((state) => ({
+    callSignal: m,
+    mode: state.override === "auto" ? m ?? state.detected : state.override,
+  })),
   setProbing: (p) => set({ probing: p }),
 }));
 
@@ -131,10 +140,9 @@ export function initNetworkDetection() {
 
 /** Call-quality driven override used by the WebRTC monitor. */
 export function pushCallSignal(mode: NetMode) {
-  // Call stats are a stronger signal than the coarse network probe: if the
-  // call itself is struggling we drop the app-level mode at least one notch.
-  const s = useNetStore.getState();
-  if (s.override !== "auto") return;
-  if (mode === "extreme" && s.mode !== "extreme") s.applyDetection("extreme");
-  else if (mode === "limited" && s.mode === "good") s.applyDetection("limited");
+  useNetStore.getState().setCallSignal(mode);
+}
+
+export function clearCallSignal() {
+  useNetStore.getState().setCallSignal(null);
 }

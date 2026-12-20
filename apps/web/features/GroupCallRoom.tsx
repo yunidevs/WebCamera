@@ -90,6 +90,7 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   const videoEls = useRef(new Map<string, HTMLVideoElement>());
   const audioEls = useRef(new Map<string, HTMLAudioElement>());
   const localVideoEl = useRef<HTMLVideoElement | null>(null);
+  const presenceFailureReported = useRef(false);
   const endedRef = useRef(false);
   const appliedProfile = useRef<CaptureProfileName | null>(null);
   const netMode = useNetStore((s) => s.mode);
@@ -169,6 +170,23 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
 
   useEffect(() => {
     if (state !== "connected") return;
+    const heartbeat = () => {
+      void api.post(`/rooms/${sessionId}/presence`).then(() => {
+        presenceFailureReported.current = false;
+      }).catch((error: unknown) => {
+        if (!presenceFailureReported.current) {
+          console.warn("[group-room] presence heartbeat failed:", error);
+          presenceFailureReported.current = true;
+        }
+      });
+    };
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 20_000);
+    return () => window.clearInterval(timer);
+  }, [sessionId, state]);
+
+  useEffect(() => {
+    if (state !== "connected") return;
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [state]);
@@ -176,9 +194,9 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
   // Adaptive capture quality — worse of (network mode, measured call quality)
   const PROFILE_RANK: Record<CaptureProfileName, number> = { high: 0, medium: 1, low: 2, minimal: 3 };
   useEffect(() => {
-    if (state !== "connected") return;
+    if (state !== "connected" && state !== "reconnecting") return;
     const byNet = profileForNetMode(netMode);
-    const byCall = profileForQuality(quality.quality);
+    const byCall = state === "reconnecting" ? "minimal" : profileForQuality(quality.quality);
     const target = PROFILE_RANK[byCall] > PROFILE_RANK[byNet] ? byCall : byNet;
     if (appliedProfile.current == null) {
       appliedProfile.current = byNet;
@@ -188,16 +206,26 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
           setTimeout(() => setQualityNotice(""), 5000);
         });
       }
+      if (netMode !== "good") {
+        setQualityNotice(netMode === "extreme" ? t("call.noticeSlow") : t("group.noticeLimited"));
+        setTimeout(() => setQualityNotice(""), 5000);
+      }
       return;
     }
     if (target !== appliedProfile.current) {
-      const downgraded = PROFILE_RANK[target] > PROFILE_RANK[appliedProfile.current];
-      void applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
+      const current = appliedProfile.current;
+      const downgraded = PROFILE_RANK[target] > PROFILE_RANK[current];
+      const apply = () => applyCaptureProfile(roomRef.current, target, appliedProfile).then(() => {
         if (downgraded) {
           setQualityNotice(t("call.noticeSlow"));
           setTimeout(() => setQualityNotice(""), 5000);
         }
       });
+      if (!downgraded) {
+        const recovery = window.setTimeout(() => { void apply(); }, 9000);
+        return () => window.clearTimeout(recovery);
+      }
+      void apply();
     }
   }, [state, netMode, quality.quality]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -363,9 +391,9 @@ export function GroupCallRoom({ sessionId, roomName, inviteCode, isCreator, onEn
             <span className="flex items-center gap-1.5 rounded-full bg-black/45 px-3.5 py-1.5 text-sm text-white ring-1 ring-white/15 backdrop-blur-md"><Users size={14} /> {total}/8</span>
             {state === "connected" && <span className="rounded-full bg-black/45 px-3.5 py-1.5 font-mono text-xs tabular-nums text-white/85 ring-1 ring-white/15 backdrop-blur-md">{mm}:{ss}</span>}
             {state === "reconnecting" && <span className="rounded-full bg-warning/15 px-3.5 py-1.5 text-xs font-medium text-warning ring-1 ring-warning/30 backdrop-blur-md">{t("call.reconnecting")}</span>}
-            {state === "connected" && ["fair", "poor", "bad"].includes(quality.quality) && (
+            {state === "connected" && (netMode !== "good" || ["fair", "poor", "bad"].includes(quality.quality)) && (
               <span className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 backdrop-blur-md ${quality.quality === "fair" ? "bg-warning/15 text-warning ring-warning/30" : "bg-red-500/20 text-red-200 ring-red-300/30"}`}>
-                {quality.quality === "fair" ? t("call.qualityFair") : quality.quality === "poor" ? t("call.qualityPoor") : t("call.qualityBad")}
+                {t("call.connectionSlow")}
               </span>
             )}
           </div>

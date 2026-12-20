@@ -4,6 +4,9 @@ const KEY_ID = "callPartnerId";
 const KEY_NAME = "callPartnerName";
 const KEY_AVATAR = "callPartnerAvatar";
 const KEY_GENDER = "callPartnerGender";
+const KEY_CALL_DIRECTION = "callDirection";
+
+export type CallDirection = "incoming" | "outgoing";
 
 export function setCallPartner(id: string, name?: string, details?: { avatarUrl?: string | null; gender?: string | null }) {
   sessionStorage.setItem(KEY_ID, id);
@@ -21,4 +24,17 @@ export function getCallPartner(): { id: string | null; name: string | null; avat
     avatarUrl: sessionStorage.getItem(KEY_AVATAR),
     gender: sessionStorage.getItem(KEY_GENDER),
   };
+}
+
+export function setCallDirection(direction: CallDirection) {
+  sessionStorage.setItem(KEY_CALL_DIRECTION, direction);
+}
+
+export function getCallDirection(): CallDirection | null {
+  const direction = sessionStorage.getItem(KEY_CALL_DIRECTION);
+  return direction === "incoming" || direction === "outgoing" ? direction : null;
+}
+
+export function clearCallDirection() {
+  sessionStorage.removeItem(KEY_CALL_DIRECTION);
 }

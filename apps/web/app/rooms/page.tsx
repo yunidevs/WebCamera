@@ -115,13 +115,10 @@ export default function RoomsPage() {
                     </div>
                     <div>
                       <p className="text-sm font-semibold">{r.name ?? t("rooms.room")}</p>
-                      <p className="text-xs text-text-dim">{r.participantCount}/{r.maxParticipants} · {r.inviteCode ?? t("rooms.codeRequired")}</p>
+                      <p className="text-xs text-text-dim">{r.participantCount}/{r.maxParticipants}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    {r.inviteCode && (
-                      <Button variant="ghost" onClick={() => copyInvite(r)} title={t("rooms.copyInvite")}><Copy size={14} /></Button>
-                    )}
                     <Button
                       onClick={() => { setSelectedRoom(r); setCode(""); setError(""); }}
                       disabled={r.participantCount >= r.maxParticipants}

@@ -7,6 +7,8 @@ import { useAuth } from "@/stores/auth";
 import { initNetworkDetection, useNetStore } from "@/lib/network";
 import { initI18n } from "@/lib/i18n";
 import { getSocket, SOCKET_EVENTS } from "@/lib/socket";
+import { CallPushPrompt } from "@/components/CallPushPrompt";
+import { unlockCallAudio } from "@/lib/callTone";
 
 // Refresh the session well before the 15-minute access token expires so the
 // user never hits a 401 mid-session. Rotation + the backend reuse window make
@@ -68,12 +70,27 @@ export function Providers({ children }: { children: React.ReactNode }) {
     document.documentElement.dataset.netMode = netMode;
   }, [netMode]);
 
-  // Minimal service worker: static assets only, never API/calls.
+  // Service worker for small static assets and call push notifications.
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    if (process.env.NODE_ENV !== "production") return; // dev: avoid stale chunks
-    navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("[sw] register failed:", e));
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+      .catch((e) => console.warn("[sw] register failed:", e));
   }, []);
 
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  useEffect(() => {
+    const unlock = () => { void unlockCallAudio(); };
+    window.addEventListener("pointerdown", unlock, { capture: true });
+    window.addEventListener("keydown", unlock, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("keydown", unlock, { capture: true });
+    };
+  }, []);
+
+  return (
+    <QueryClientProvider client={client}>
+      {children}
+      <CallPushPrompt userId={userId} />
+    </QueryClientProvider>
+  );
 }

@@ -63,6 +63,7 @@ model User {
   reportsReceived    Report[] @relation("Reported")
   moderationActions  ModerationAction[]
   notifications      Notification[]
+  pushSubscriptions   WebPushSubscription[]
   refreshTokens      RefreshToken[]
   auditLogs          AuditLog[]
   verificationSubmissions VerificationSubmission[]
@@ -481,6 +482,19 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+}
+
+model WebPushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model AuditLog {

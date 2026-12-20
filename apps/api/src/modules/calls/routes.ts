@@ -10,8 +10,29 @@ import { SOCKET_EVENTS } from '@vynk/shared';
 import { getIo } from '../../infrastructure/socket.js';
 import { areBlocked } from '../blocks/routes.js';
 import { strictLimiter } from '../../middleware/rateLimit.js';
+import { getPushPublicKey, removePushSubscription, savePushSubscription, sendIncomingCallPush } from './push.js';
 
 export const callsRouter: Router = Router();
+const DIRECT_CALL_RING_TTL_MS = 60_000;
+
+callsRouter.get('/push/config', requireAuth, (_req: Request, res: Response) => {
+  res.json({ publicKey: getPushPublicKey() });
+});
+
+callsRouter.post('/push/subscriptions', requireAuth, strictLimiter, async (req: Request, res: Response) => {
+  const subscription = z.object({
+    endpoint: z.string().url().refine((value) => new URL(value).protocol === 'https:'),
+    keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+  }).parse(req.body);
+  await savePushSubscription(req.userId!, subscription);
+  res.status(204).end();
+});
+
+callsRouter.delete('/push/subscriptions', requireAuth, async (req: Request, res: Response) => {
+  const { endpoint } = z.object({ endpoint: z.string().url() }).parse(req.body);
+  await removePushSubscription(req.userId!, endpoint);
+  res.status(204).end();
+});
 
 // Direct call to a specific user profile — creates a session and rings the callee
 callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res: Response) => {
@@ -44,7 +65,8 @@ callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res
     where: {
       type: 'SOCIAL',
       status: 'PENDING',
-      createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) },
+      roomName: { startsWith: 'direct_' },
+      createdAt: { gte: new Date(Date.now() - DIRECT_CALL_RING_TTL_MS) },
       AND: [
         { participants: { some: { userId: req.userId! } } },
         { participants: { some: { userId } } },
@@ -54,6 +76,7 @@ callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res
   });
 
   let session;
+  let created = false;
   if (existing) {
     session = existing;
   } else {
@@ -66,21 +89,87 @@ callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res
         participants: { create: [{ userId: req.userId! }, { userId }] },
       },
     });
+    created = true;
   }
 
   const caller = await prisma.user.findUnique({ where: { id: req.userId }, include: { profile: true } });
-  getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_INCOMING, {
+  const incomingPayload = {
     sessionId: session.id,
     roomName: session.roomName,
+    expiresAt: new Date(session.createdAt.getTime() + DIRECT_CALL_RING_TTL_MS).toISOString(),
     caller: {
       id: caller?.id,
       displayName: caller?.profile?.displayName,
       username: caller?.profile?.username,
       avatarUrl: caller?.profile?.avatarUrl,
     },
-  });
+  };
+  if (created) {
+    getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_INCOMING, incomingPayload);
+    const avatarUrl = caller?.profile?.avatarUrl;
+    const avatarBase = avatarUrl?.startsWith('/uploads/') ? env.API_PUBLIC_URL : env.WEB_ORIGIN;
+    const absoluteAvatarUrl = avatarUrl?.startsWith('/')
+      ? new URL(avatarUrl, avatarBase).toString()
+      : avatarUrl ?? null;
+    void sendIncomingCallPush(userId, {
+      sessionId: session.id,
+      callerName: caller?.profile?.displayName ?? caller?.profile?.username ?? 'VYNK',
+      callerAvatarUrl: absoluteAvatarUrl,
+    }).catch((error: unknown) => console.error('[calls] push dispatch failed:', error));
+  }
 
-  res.status(201).json({ sessionId: session.id, roomName: session.roomName });
+  res.status(created ? 201 : 200).json({ sessionId: session.id, roomName: session.roomName });
+});
+
+callsRouter.get('/:sessionId/availability', requireAuth, async (req: Request, res: Response) => {
+  const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(req.params);
+  const participant = await prisma.sessionParticipant.findFirst({
+    where: { sessionId, userId: req.userId },
+    select: { id: true },
+  });
+  if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant of this session');
+
+  const session = await prisma.session.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      createdAt: true,
+      participants: {
+        where: { userId: { not: req.userId } },
+        select: {
+          user: {
+            select: {
+              id: true,
+              gender: true,
+              profile: { select: { displayName: true, username: true, avatarUrl: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!session || session.status === 'ENDED' || session.status === 'CANCELLED'
+    || (session.type === 'SOCIAL' && session.status === 'PENDING'
+      && Date.now() - session.createdAt.getTime() >= DIRECT_CALL_RING_TTL_MS)) {
+    res.status(410).json({ code: 'CALL_EXPIRED', message: 'Call is no longer available' });
+    return;
+  }
+
+  const partner = session.participants[0]?.user;
+  res.json({
+    sessionId: session.id,
+    status: session.status,
+    type: session.type,
+    partner: partner ? {
+      id: partner.id,
+      displayName: partner.profile?.displayName ?? null,
+      username: partner.profile?.username ?? null,
+      avatarUrl: partner.profile?.avatarUrl ?? null,
+      gender: partner.gender,
+    } : null,
+  });
 });
 
 // Get LiveKit credentials + token for an authorized session
@@ -93,7 +182,9 @@ callsRouter.post('/:sessionId/token', requireAuth, async (req: Request, res: Res
   if (!participant) throw new HttpError(403, 'FORBIDDEN', 'Not a participant of this session');
 
   const session = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') {
+  if (!session || session.status === 'ENDED' || session.status === 'CANCELLED'
+    || (session.type === 'SOCIAL' && session.status === 'PENDING'
+      && Date.now() - session.createdAt.getTime() >= DIRECT_CALL_RING_TTL_MS)) {
     throw new HttpError(409, 'SESSION_NOT_JOINABLE', 'Session is not active');
   }
 
@@ -124,6 +215,9 @@ callsRouter.post('/:sessionId/reject', requireAuth, async (req: Request, res: Re
   if (!session || session.status === 'ENDED' || session.status === 'CANCELLED') {
     return res.json({ ok: true }); // already finished — idempotent
   }
+  if (session.status !== 'PENDING') {
+    throw new HttpError(409, 'CALL_ALREADY_ACCEPTED', 'Call has already been accepted');
+  }
 
   const other = await prisma.sessionParticipant.findFirst({
     where: { sessionId, userId: { not: req.userId } },
@@ -143,6 +237,7 @@ callsRouter.post('/:sessionId/reject', requireAuth, async (req: Request, res: Re
     getIo()?.to(`user:${other.userId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId });
     getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId, by: req.userId });
   }
+  getIo()?.to(`user:${req.userId}`).emit(SOCKET_EVENTS.CALL_REJECTED, { sessionId, by: req.userId });
   res.json({ ok: true });
 });
 
@@ -157,6 +252,24 @@ callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Respo
 
   const session = await prisma.session.findUnique({ where: { id: sessionId } });
   if (!session) throw new HttpError(404, 'NOT_FOUND', 'Session not found');
+
+  if (session.status === 'PENDING') {
+    await prisma.$transaction(async (tx) => {
+      await tx.sessionParticipant.updateMany({
+        where: { sessionId, leftAt: null },
+        data: { leftAt: new Date() },
+      });
+      await tx.session.update({ where: { id: sessionId }, data: { status: 'CANCELLED', endedAt: new Date() } });
+    });
+    const participants = await prisma.sessionParticipant.findMany({ where: { sessionId }, select: { userId: true } });
+    for (const { userId } of participants) {
+      getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId });
+    }
+    getIo()?.to(`session:${sessionId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId });
+    await deleteRoom(session.roomName);
+    res.json({ ok: true });
+    return;
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     await tx.sessionParticipant.updateMany({
@@ -183,6 +296,34 @@ callsRouter.post('/:sessionId/end', requireAuth, async (req: Request, res: Respo
   await deleteRoom(session.roomName);
   res.json({ ok: true });
 });
+
+export async function sweepExpiredDirectCalls(): Promise<void> {
+  const expired = await prisma.session.findMany({
+    where: {
+      type: 'SOCIAL',
+      status: 'PENDING',
+      createdAt: { lte: new Date(Date.now() - DIRECT_CALL_RING_TTL_MS) },
+    },
+    select: { id: true, roomName: true, participants: { select: { userId: true } } },
+  });
+
+  for (const session of expired) {
+    const result = await prisma.session.updateMany({
+      where: { id: session.id, status: 'PENDING' },
+      data: { status: 'CANCELLED', endedAt: new Date() },
+    });
+    if (result.count === 0) continue;
+    await prisma.sessionParticipant.updateMany({
+      where: { sessionId: session.id, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+    for (const { userId } of session.participants) {
+      getIo()?.to(`user:${userId}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
+    }
+    getIo()?.to(`session:${session.id}`).emit(SOCKET_EVENTS.CALL_ENDED, { sessionId: session.id });
+    await deleteRoom(session.roomName);
+  }
+}
 
 // Session history for current user
 callsRouter.get('/history', requireAuth, async (req: Request, res: Response) => {

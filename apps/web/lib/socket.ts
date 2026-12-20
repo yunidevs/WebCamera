@@ -15,6 +15,11 @@ export function getSocket(): Socket {
   return socket;
 }
 
+export function disconnectSocket() {
+  socket?.disconnect();
+  socket = null;
+}
+
 export function useSocket(): Socket {
   const s = useRef<Socket | null>(null);
   useEffect(() => {

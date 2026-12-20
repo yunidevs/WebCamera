@@ -12,7 +12,7 @@ async function googleMockLogin(context: import("@playwright/test").BrowserContex
   if (!res.ok()) throw new Error(`google mock login failed: ${res.status()} ${await res.text()}`);
 }
 
-test.describe("VYNK auth", () => {
+test.describe("ProMeetHub auth", () => {
   test.beforeEach(async ({ context }) => {
     await context.addInitScript(() => {
       localStorage.setItem("vynk-locale", "en");
@@ -21,7 +21,7 @@ test.describe("VYNK auth", () => {
 
   test("register page shows Google sign-in entry point", async ({ page }) => {
     await page.goto("/register");
-    await expect(page.getByText(/join vynk/i)).toBeVisible();
+    await expect(page.getByText(/join promeethub/i)).toBeVisible();
     // Google button renders the official GIS button OR the unconfigured notice
     const googleArea = page.locator("text=/google|not configured/i").first();
     await expect(googleArea).toBeVisible({ timeout: 10_000 });
@@ -52,6 +52,8 @@ test.describe("VYNK auth", () => {
 
     await page.waitForURL("**/social**", { timeout: 15_000 });
     await expect(page).not.toHaveURL(/onboarding/);
+    await page.reload();
+    await page.waitForURL("**/social**", { timeout: 15_000 });
   });
 
   test("under-18 cannot pass onboarding age step", async ({ context, page }) => {
@@ -82,5 +84,45 @@ test.describe("VYNK auth", () => {
     await page.goto("/social");
     await page.waitForURL("**/social**", { timeout: 15_000 });
     await expect(page).not.toHaveURL(/onboarding/);
+  });
+
+  test("email session survives a browser context restart and logout revokes it", async ({ browser, context }) => {
+    const login = await context.request.post(`${API}/api/v1/auth/login`, {
+      data: { email: "mike@vynk.dev", password: "demo1234" },
+    });
+    expect(login.ok()).toBeTruthy();
+
+    const savedState = await context.storageState();
+    const accessCookie = savedState.cookies.find((cookie) => cookie.name === "vynk_at");
+    const refreshCookie = savedState.cookies.find((cookie) => cookie.name === "vynk_rt");
+    expect(accessCookie).toBeTruthy();
+    expect(refreshCookie).toBeTruthy();
+    if (refreshCookie) {
+      expect(refreshCookie.httpOnly).toBe(true);
+      expect(refreshCookie.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 24 * 60 * 60);
+    }
+    if (accessCookie) accessCookie.value = "expired.access.token";
+
+    // A new browser context represents reopening the browser. The short-lived
+    // access token is expired, so bootstrap must rotate the persistent refresh token.
+    const reopened = await browser.newContext({ storageState: savedState });
+    const page = await reopened.newPage();
+    await page.goto("/login");
+    await page.waitForURL("**/social**", { timeout: 15_000 });
+    await page.reload();
+    await page.waitForURL("**/social**", { timeout: 15_000 });
+
+    const logoutButton = page.getByRole("button", { name: "Log out" });
+    await expect(logoutButton).toHaveCount(1);
+    await expect(logoutButton).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(logoutButton).toHaveCount(1);
+    await expect(logoutButton).toBeVisible();
+    await logoutButton.click();
+    await page.waitForURL("**/login**", { timeout: 15_000 });
+    const me = await reopened.request.get(`${API}/api/v1/auth/me`);
+    expect(me.status()).toBe(401);
+
+    await reopened.close();
   });
 });

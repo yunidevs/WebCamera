@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Coins, LogOut } from "lucide-react";
 import { useAuth } from "@/stores/auth";
 import { useT, useLocaleStore, type Locale } from "@/lib/i18n";
@@ -34,6 +34,7 @@ export function LocaleSelect({ className = "" }: { className?: string }) {
 
 export function Nav() {
   const { user, logout } = useAuth();
+  const router = useRouter();
   const { t } = useT();
   const pathname = usePathname();
   const showBottomNav = !!user; // BottomNav self-filters excluded routes
@@ -89,15 +90,18 @@ export function Nav() {
               {user.displayName ?? user.username}
             </span>
             <button
-              onClick={() => void logout()}
+              type="button"
+              onClick={() => {
+                void logout()
+                  .catch((error) => console.error("Logout failed:", error))
+                  .finally(() => router.replace("/login"));
+              }}
               aria-label={t("nav.logout")}
-              className="focus-ring flex h-10 w-10 items-center justify-center rounded-full text-text-dim transition hover:bg-surface-2 hover:text-text md:hidden"
+              title={t("nav.logout")}
+              className="focus-ring flex h-10 w-10 items-center justify-center rounded-full text-text-dim transition hover:bg-surface-2 hover:text-text"
             >
               <LogOut size={18} />
             </button>
-            <Button variant="ghost" className="hidden md:inline-flex" onClick={() => void logout()}>
-              {t("nav.logout")}
-            </Button>
           </div>
         ) : (
           <div className="flex items-center gap-2">

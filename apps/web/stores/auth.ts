@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { api } from "@/lib/api";
 import { syncLocaleFromAccount } from "@/lib/i18n";
+import { disconnectSocket } from "@/lib/socket";
 
 export interface AuthUser {
   id: string;
@@ -48,8 +49,25 @@ export const useAuth = create<AuthState>((set) => ({
   },
   logout: async () => {
     try {
+      if (typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          try {
+            await api.delete("/calls/push/subscriptions", { endpoint: subscription.endpoint });
+          } catch (error) {
+            console.warn("[push] could not remove this device subscription:", error);
+          }
+          await subscription.unsubscribe();
+        }
+      }
+    } catch (error) {
+      console.warn("[push] could not clean up this device subscription:", error);
+    }
+    try {
       await api.post("/auth/logout");
     } finally {
+      disconnectSocket();
       set({ user: null });
     }
   },
