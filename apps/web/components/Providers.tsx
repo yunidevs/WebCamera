@@ -8,6 +8,7 @@ import { initNetworkDetection, useNetStore } from "@/lib/network";
 import { initI18n } from "@/lib/i18n";
 import { getSocket, SOCKET_EVENTS } from "@/lib/socket";
 import { CallPushPrompt } from "@/components/CallPushPrompt";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { unlockCallAudio } from "@/lib/callTone";
 
 // Refresh the session well before the 15-minute access token expires so the
@@ -91,6 +92,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={client}>
       {children}
       <CallPushPrompt userId={userId} />
+      <InstallPrompt />
     </QueryClientProvider>
   );
 }

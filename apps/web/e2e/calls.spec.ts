@@ -76,8 +76,8 @@ test.describe("ProMeetHub calls", () => {
     await pageA.waitForURL(/\/social\/call\//, { timeout: 15_000 });
 
     // Dave gets incoming call dialog and accepts
-    await expect(pageB.getByText(/incoming call/i)).toBeVisible({ timeout: 15_000 });
-    await pageB.getByRole("button", { name: /accept/i }).click();
+    await expect(pageB.getByText(/incoming call|llamada entrante/i)).toBeVisible({ timeout: 15_000 });
+    await pageB.getByRole("button", { name: /accept|aceptar/i }).click();
     await pageB.waitForURL(/\/social\/call\//, { timeout: 15_000 });
 
     await remoteVideoReady(pageA);
@@ -185,16 +185,31 @@ test.describe("ProMeetHub calls", () => {
     if (!callResponse.ok()) throw new Error(`direct call failed: ${callResponse.status()} ${await callResponse.text()}`);
     const { sessionId } = await callResponse.json() as { sessionId: string };
     await pageA.goto(`/social/call/${sessionId}`);
-    await expect(pageB.getByText(/incoming call/i)).toBeVisible({ timeout: 15_000 });
-    await pageB.getByRole("button", { name: /accept/i }).click();
+    await expect(pageB.getByText(/incoming call|llamada entrante/i)).toBeVisible({ timeout: 15_000 });
+    await pageB.getByRole("button", { name: /accept|aceptar/i }).click();
     await pageB.waitForURL(/\/social\/call\//, { timeout: 20_000 });
     await remoteVideoReady(pageA);
     await remoteVideoReady(pageB);
 
     const controlsA = pageA.getByTestId("call-controls");
     const controlsB = pageB.getByTestId("call-controls");
-    await expect(controlsA).toHaveCSS("opacity", "1");
-    await expect(controlsB).toHaveCSS("opacity", "1");
+    const revealControls = async (page: Page, controls: ReturnType<Page["getByTestId"]>) => {
+      if (!(await controls.evaluate((el) => el.classList.contains("opacity-100")))) {
+        await page.locator("video").first().click({ position: { x: 180, y: 380 } });
+      }
+      await expect(controls).toHaveCSS("opacity", "1");
+    };
+    await revealControls(pageA, controlsA);
+    await revealControls(pageB, controlsB);
+
+    await pageA.getByLabel(/silenciar micrófono|mute microphone/i).click();
+    await expect(pageA.getByLabel(/activar micrófono|unmute microphone/i)).toBeVisible();
+    await pageA.getByLabel(/activar micrófono|unmute microphone/i).click();
+    await expect(pageA.getByLabel(/silenciar micrófono|mute microphone/i)).toBeVisible();
+    await pageA.getByLabel(/apagar cámara|turn camera off/i).click();
+    await expect(pageA.getByLabel(/encender cámara|turn camera on/i)).toBeVisible();
+    await pageA.getByLabel(/encender cámara|turn camera on/i).click();
+    await expect(pageA.getByLabel(/apagar cámara|turn camera off/i)).toBeVisible();
 
     const [remoteBox, localBox] = await Promise.all([
       pageA.locator("video").nth(0).boundingBox(),
@@ -208,15 +223,16 @@ test.describe("ProMeetHub calls", () => {
     await pageB.screenshot({ path: "test-results/call-desktop-controls-visible.png" });
 
     const remoteVideo = pageA.locator("video").first();
+    await revealControls(pageA, controlsA);
     await remoteVideo.click({ position: { x: 180, y: 380 } });
-    await expect.poll(() => controlsA.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+    await expect.poll(() => controlsA.evaluate((el) => getComputedStyle(el).opacity), { timeout: 2_000 }).toBe("0");
     await pageA.screenshot({ path: "test-results/call-mobile-controls-hidden.png" });
 
     await remoteVideo.click({ position: { x: 180, y: 380 } });
     await expect.poll(() => controlsA.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
     const hangup = pageA.getByLabel(/finalizar llamada|end call/i);
     await expect(hangup.locator("svg.lucide-phone-off")).toHaveCount(1);
-    await expect(hangup).toHaveCSS("border-radius", "9999px");
+    await expect(hangup).toHaveClass(/rounded-full/);
 
     await expect.poll(
       () => controlsA.evaluate((el) => getComputedStyle(el).opacity),

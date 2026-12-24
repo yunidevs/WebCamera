@@ -306,6 +306,13 @@ export const en: Record<TranslationKey, string> = {
   "push.dismiss": "Not now",
   "push.failed": "Notifications couldn't be enabled. Please try again.",
 
+  // ---- install / PWA ----
+  "install.title": "Install VYNK",
+  "install.desc": "Add the app to your home screen for faster access.",
+  "install.action": "Install",
+  "install.iosDesc": "Open the Share menu and choose “Add to Home Screen”.",
+  "install.iosStep": "Safari → Share → Add to Home Screen",
+
   // ---- settings ----
   "settings.title": "Settings",
   "settings.tabProfile": "Profile",

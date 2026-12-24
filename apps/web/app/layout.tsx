@@ -6,15 +6,26 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#0c0a0f",
 };
 
 export const metadata: Metadata = {
-  title: "ProMeetHub — Live video conversations",
+  title: "VYNK — Private video conversations with real people",
   description:
-    "ProMeetHub brings people together through private live video conversations.",
+    "VYNK is a premium 1:1 video chat platform. Meet real people from around the world — private, instant and beautifully simple.",
+  applicationName: "VYNK",
+  appleWebApp: {
+    capable: true,
+    title: "VYNK",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: { telephone: false },
   icons: {
-    icon: "/icon.svg",
-    shortcut: "/icon.svg",
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -25,9 +36,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
+        {/* iOS standalone mode — Next only emits mobile-web-app-capable */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
       <body>
         <Providers>{children}</Providers>

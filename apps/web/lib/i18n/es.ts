@@ -304,6 +304,13 @@ export const es = {
   "push.dismiss": "Ahora no",
   "push.failed": "No se pudieron activar los avisos. Inténtalo de nuevo.",
 
+  // ---- install / PWA ----
+  "install.title": "Instala VYNK",
+  "install.desc": "Añade la app a tu pantalla de inicio para entrar más rápido.",
+  "install.action": "Instalar",
+  "install.iosDesc": "Abre el menú Compartir y elige «Añadir a pantalla de inicio».",
+  "install.iosStep": "Safari → Compartir → Añadir a pantalla de inicio",
+
   // ---- settings ----
   "settings.title": "Ajustes",
   "settings.tabProfile": "Perfil",

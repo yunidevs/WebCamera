@@ -1,15 +1,50 @@
-/* Caches small static assets and delivers call alerts, without intercepting APIs or signaling. */
-const CACHE = "vynk-static-v1";
-const PRECACHE = ["/avatars/avatar-default.svg", "/avatars/avatar-male.svg", "/avatars/avatar-female.svg"];
+/* VYNK service worker.
+ * - Caches immutable build assets and avatar presets (never API data, auth,
+ *   sessions or user content).
+ * - Navigations are network-first with an offline fallback page.
+ * - Call push notifications are delivered by this worker. */
+const VERSION = "v2";
+const STATIC_CACHE = `vynk-static-${VERSION}`;
+const PAGES_CACHE = `vynk-pages-${VERSION}`;
+
+const PRECACHE = [
+  "/offline.html",
+  "/icons/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/avatars/avatar-default.svg",
+  "/avatars/avatar-male.svg",
+  "/avatars/avatar-female.svg",
+];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches
+      .open(STATIC_CACHE)
+      .then((c) => c.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== STATIC_CACHE && k !== PAGES_CACHE)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
   );
+});
+
+/* Let the page ask the waiting worker to take over (e.g. after a "new
+ * version" toast). Harmless if nothing is waiting. */
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("push", (event) => {
@@ -30,10 +65,10 @@ self.addEventListener("push", (event) => {
     });
     if (pageIsVisible) return;
 
-    await self.registration.showNotification(payload.callerName || "ProMeetHub", {
+    await self.registration.showNotification(payload.callerName || "VYNK", {
       body: "Te están llamando",
-      icon: payload.callerAvatarUrl || "/icon.svg",
-      badge: "/icon.svg",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
       tag: `vynk-call-${payload.sessionId}`,
       renotify: false,
       requireInteraction: true,
@@ -57,47 +92,87 @@ self.addEventListener("notificationclick", (event) => {
   })());
 });
 
-function isStaticAsset(url) {
+/* Never intercept: non-GET, cross-origin, API calls, socket.io signaling. */
+function shouldBypass(req, url) {
+  if (req.method !== "GET") return true;
+  if (url.origin !== self.location.origin) return true;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/")) return true;
+  return false;
+}
+
+function isBuildAsset(url) {
   return (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/avatars/") ||
     url.pathname.startsWith("/audio/") ||
-    url.pathname.startsWith("/uploads/")
+    url.pathname.startsWith("/icons/")
   );
 }
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || !isStaticAsset(url)) return;
+  if (shouldBypass(req, url)) return;
 
-  // Cache-first for hashed build assets and avatar presets; uploads get a
-  // short network-first window so profile photo updates propagate.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/avatars/") || url.pathname.startsWith("/audio/")) {
+  // Navigations: always try the network first so users never see stale HTML.
+  // On failure, serve the branded offline page.
+  if (req.mode === "navigate") {
+    e.respondWith(
+      fetch(req).catch(async () => {
+        const offline = await caches.match("/offline.html");
+        return offline || Response.error();
+      })
+    );
+    return;
+  }
+
+  // Hashed build assets + bundled media: immutable, cache-first.
+  if (isBuildAsset(url)) {
     e.respondWith(
       caches.match(req).then((hit) => {
         if (hit) return hit;
         return fetch(req).then((res) => {
           if (res.ok) {
             const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, clone));
+            caches.open(STATIC_CACHE).then((c) => c.put(req, clone));
           }
           return res;
         });
       })
     );
-  } else {
+    return;
+  }
+
+  // User uploads (profile photos): network-first with a short-lived cache so
+  // photo updates propagate while still surviving brief offline moments.
+  if (url.pathname.startsWith("/uploads/")) {
     e.respondWith(
       fetch(req)
         .then((res) => {
           if (res.ok) {
             const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, clone));
+            caches.open(PAGES_CACHE).then((c) => c.put(req, clone));
           }
           return res;
         })
         .catch(() => caches.match(req))
     );
+    return;
   }
+
+  // Everything else same-origin (manifest, icons, misc): stale-while-revalidate.
+  e.respondWith(
+    caches.match(req).then((hit) => {
+      const network = fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(PAGES_CACHE).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => hit);
+      return hit || network;
+    })
+  );
 });
