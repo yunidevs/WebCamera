@@ -15,7 +15,7 @@ export const LOCALES: Locale[] = ["es", "en"];
 export const DEFAULT_LOCALE: Locale = "es";
 
 const DICTS: Record<Locale, Record<TranslationKey, string>> = { es, en };
-const STORAGE_KEY = "vynk-locale";
+const STORAGE_KEY = "promeethub-locale";
 
 function readStoredLocale(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;

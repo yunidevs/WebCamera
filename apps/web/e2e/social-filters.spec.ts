@@ -24,7 +24,7 @@ async function hasNoHorizontalOverflow(page: Page) {
 
 test.describe("social discovery filters", () => {
   test("mobile filter sheet and desktop layout remain usable without overflow", async ({ browser }) => {
-    const { context, page } = await signedInPage(browser, "mike@vynk.dev");
+    const { context, page } = await signedInPage(browser, "mike@promeethub.dev");
     try {
       await page.setViewportSize({ width: 360, height: 780 });
       await expect(page.getByRole("button", { name: /más filtros/i })).toBeVisible();
@@ -69,7 +69,7 @@ test.describe("social discovery filters", () => {
       });
     });
     try {
-      await login(mikeContext, mikePage, "mike@vynk.dev");
+      await login(mikeContext, mikePage, "mike@promeethub.dev");
       await expect.poll(() => mikePage.locator("main").count()).toBe(1);
       const initialOnlineList = mikePage.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -80,7 +80,7 @@ test.describe("social discovery filters", () => {
       await expect(mikePage.getByRole("button", { name: "Conectados" })).toHaveAttribute("aria-pressed", "true");
       await expect(mikePage.getByRole("heading", { name: /^nina/i })).toHaveCount(0);
 
-      await login(ninaContext, ninaPage, "nina@vynk.dev");
+      await login(ninaContext, ninaPage, "nina@promeethub.dev");
       await expect.poll(async () => {
         const response = await mikeContext.request.get(
           `${API}/api/v1/profiles?gender=ALL&online=ONLINE&page=1&pageSize=24`,

@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { paginationSchema } from '@vynk/validation';
+import { paginationSchema } from '@promeethub/validation';
 import { validateQuery } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
 import { getOrCreateWallet } from './ledger.js';
-import { SOCKET_EVENTS } from '@vynk/shared';
+import { SOCKET_EVENTS } from '@promeethub/shared';
 import { getIo } from '../../infrastructure/socket.js';
 
 export const walletRouter: Router = Router();

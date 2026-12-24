@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { prisma } from '../infrastructure/prisma.js';
 import { redis } from '../infrastructure/redis.js';
-import type { Role } from '@vynk/types';
+import type { Role } from '@promeethub/types';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -16,8 +16,8 @@ declare global {
   }
 }
 
-const ACCESS_COOKIE = 'vynk_at';
-const REFRESH_COOKIE = 'vynk_rt';
+const ACCESS_COOKIE = 'promeethub_at';
+const REFRESH_COOKIE = 'promeethub_rt';
 
 const cookieOpts = {
   httpOnly: true,

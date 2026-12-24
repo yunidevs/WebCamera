@@ -15,12 +15,12 @@ Live video conversation platform — Social (free random calls) + Private (verif
 pnpm install
 cp .env.example .env          # fill secrets
 pnpm db:up                    # postgres + redis + livekit (docker compose)
-pnpm --filter @vynk/api exec prisma migrate dev
+pnpm --filter @promeethub/api exec prisma migrate dev
 pnpm db:seed
 pnpm dev                      # web :3000, api :4000, worker
 ```
 
-Demo accounts (after seed): `admin@vynk.dev / admin1234`, `alice@vynk.dev / demo1234`, `bob@vynk.dev / demo1234`, `carol@vynk.dev / demo1234`.
+Demo accounts (after seed): `admin@promeethub.dev / admin1234`, `alice@promeethub.dev / demo1234`, `bob@promeethub.dev / demo1234`, `carol@promeethub.dev / demo1234`.
 
 ## Architecture notes
 

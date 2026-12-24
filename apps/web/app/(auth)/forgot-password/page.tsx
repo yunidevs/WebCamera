@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { forgotPasswordSchema } from "@vynk/validation";
+import { forgotPasswordSchema } from "@promeethub/validation";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { Button, Card, Field, Input } from "@/components/ui";

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SendHorizonal } from "lucide-react";
-import { SOCKET_EVENTS } from "@vynk/shared";
+import { SOCKET_EVENTS } from "@promeethub/shared";
 import { useSocket } from "@/lib/socket";
 import { useAuth } from "@/stores/auth";
 import { useT } from "@/lib/i18n";

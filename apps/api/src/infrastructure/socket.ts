@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { allowedOrigin } from '../config/cors.js';
 import { prisma } from './prisma.js';
 import { redis } from './redis.js';
-import { SOCKET_EVENTS } from '@vynk/shared';
+import { SOCKET_EVENTS } from '@promeethub/shared';
 import { areBlocked } from '../modules/blocks/routes.js';
 import { markOnline, markOffline, refreshOnline, expireExistingPresence, setInCall } from './presence.js';
 import { deleteRoom } from './livekit.js';
@@ -21,7 +21,7 @@ export function getIo(): SocketServer | null {
 async function authenticateSocket(socket: Socket, next: (err?: Error) => void) {
   try {
     const cookieHeader = socket.handshake.headers.cookie ?? '';
-    const match = cookieHeader.match(/vynk_at=([^;]+)/);
+    const match = cookieHeader.match(/promeethub_at=([^;]+)/);
     const token = match?.[1] ?? (socket.handshake.auth?.token as string | undefined);
     if (!token) return next(new Error('unauthorized'));
     const payload = jwt.verify(token, env.JWT_ACCESS_SECRET) as { sub: string };

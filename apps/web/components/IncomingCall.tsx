@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Phone, PhoneOff } from "lucide-react";
-import { SOCKET_EVENTS } from "@vynk/shared";
+import { SOCKET_EVENTS } from "@promeethub/shared";
 import { useSocket } from "@/lib/socket";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";

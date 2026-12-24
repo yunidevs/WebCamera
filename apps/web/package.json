@@ -1,5 +1,5 @@
 {
-  "name": "@vynk/web",
+  "name": "@promeethub/web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -13,9 +13,9 @@
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
     "@tanstack/react-query": "^5.62.0",
-    "@vynk/shared": "workspace:*",
-    "@vynk/types": "workspace:*",
-    "@vynk/validation": "workspace:*",
+    "@promeethub/shared": "workspace:*",
+    "@promeethub/types": "workspace:*",
+    "@promeethub/validation": "workspace:*",
     "livekit-client": "^2.9.0",
     "lucide-react": "^1.94.0",
     "next": "^15.1.0",

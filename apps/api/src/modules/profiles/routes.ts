@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Prisma } from '@prisma/client';
-import { profileUpdateSchema, preferencesSchema, paginationSchema, discoveryFilterSchema } from '@vynk/validation';
+import { profileUpdateSchema, preferencesSchema, paginationSchema, discoveryFilterSchema } from '@promeethub/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';

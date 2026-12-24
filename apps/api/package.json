@@ -1,5 +1,5 @@
 {
-  "name": "@vynk/api",
+  "name": "@promeethub/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -20,9 +20,9 @@
   },
   "dependencies": {
     "@prisma/client": "^6.2.0",
-    "@vynk/shared": "workspace:*",
-    "@vynk/types": "workspace:*",
-    "@vynk/validation": "workspace:*",
+    "@promeethub/shared": "workspace:*",
+    "@promeethub/types": "workspace:*",
+    "@promeethub/validation": "workspace:*",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",

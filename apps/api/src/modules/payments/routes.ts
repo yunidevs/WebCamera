@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { purchaseSchema, creditPackageSchema } from '@vynk/validation';
+import { purchaseSchema, creditPackageSchema } from '@promeethub/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
@@ -190,9 +190,9 @@ paymentsRouter.post('/webhooks/:provider', async (req: Request, res: Response) =
     currency_id?: string;
   };
   const orderId = payment.external_reference;
-  if (!orderId) return res.status(400).json({ code: 'MISSING_EXTERNAL_REFERENCE', message: 'Payment has no VYNK order reference' });
+  if (!orderId) return res.status(400).json({ code: 'MISSING_EXTERNAL_REFERENCE', message: 'Payment has no ProMeetHub order reference' });
   const order = await prisma.paymentOrder.findUnique({ where: { id: orderId } });
-  if (!order) return res.status(404).json({ code: 'ORDER_NOT_FOUND', message: 'VYNK order not found' });
+  if (!order) return res.status(404).json({ code: 'ORDER_NOT_FOUND', message: 'ProMeetHub order not found' });
 
   const payloadHash = createHash('sha256').update(JSON.stringify(req.body)).digest('hex');
   await prisma.$transaction(async (tx) => {

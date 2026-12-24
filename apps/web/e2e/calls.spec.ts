@@ -34,8 +34,8 @@ async function remoteVideoReady(page: Page, timeout = 30_000) {
 test.describe("ProMeetHub calls", () => {
   test("matching: two browsers pair and see each other", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
-    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "mike@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "nina@promeethub.dev");
 
     await pageA.goto("/social/match");
     await pageB.goto("/social/match");
@@ -57,8 +57,8 @@ test.describe("ProMeetHub calls", () => {
 
   test("direct call: profile -> call -> incoming -> accept -> video", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
-    await loginViaAPI(ctxA, pageA, "alice@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "dave@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "alice@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "dave@promeethub.dev");
 
     // Alice opens Dave's profile and calls
     await pageA.goto("/social");
@@ -89,8 +89,8 @@ test.describe("ProMeetHub calls", () => {
 
   test("controls: mic/camera toggles reflect on remote side", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
-    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "mike@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "nina@promeethub.dev");
     await pageA.goto("/social/match");
     await pageB.goto("/social/match");
     await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
@@ -121,8 +121,8 @@ test.describe("ProMeetHub calls", () => {
 
   test("stop ends call for both and frees the session", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
-    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "mike@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "nina@promeethub.dev");
     await pageA.goto("/social/match");
     await pageB.goto("/social/match");
     await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
@@ -142,8 +142,8 @@ test.describe("ProMeetHub calls", () => {
 
   test("next returns to matching and can pair again", async ({ browser }) => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
-    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "mike@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "nina@promeethub.dev");
     await pageA.goto("/social/match");
     await pageB.goto("/social/match");
     await pageA.waitForURL(/\/social\/call\//, { timeout: 20_000 });
@@ -172,8 +172,8 @@ test.describe("ProMeetHub calls", () => {
     const { ctxA, ctxB, pageA, pageB } = await twoUsers(browser);
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageB.setViewportSize({ width: 1365, height: 900 });
-    await loginViaAPI(ctxA, pageA, "mike@vynk.dev");
-    await loginViaAPI(ctxB, pageB, "nina@vynk.dev");
+    await loginViaAPI(ctxA, pageA, "mike@promeethub.dev");
+    await loginViaAPI(ctxB, pageB, "nina@promeethub.dev");
 
     const profilesResponse = await ctxA.request.get(`${API}/api/v1/profiles?pageSize=50`);
     if (!profilesResponse.ok()) throw new Error(`profile lookup failed: ${profilesResponse.status()}`);

@@ -7,10 +7,10 @@ const V1 = "/api/v1";
 // Test users: register if missing, then force-complete onboarding so the
 // 18+/preference gates don't redirect them away from the call flows.
 const USERS = [
-  { email: "mike@vynk.dev", password: "demo1234", username: "mike", displayName: "Mike", alias: "mike", gender: "MALE", interestedIn: ["FEMALE"], dob: "1995-01-01" },
-  { email: "nina@vynk.dev", password: "demo1234", username: "nina", displayName: "Nina", alias: "nina", gender: "FEMALE", interestedIn: ["MALE"], dob: "1996-02-02" },
-  { email: "alice@vynk.dev", password: "demo1234", username: "alice", displayName: "Alice", alias: "alice", gender: "MALE", interestedIn: ["FEMALE"], dob: "1994-03-03" },
-  { email: "dave@vynk.dev", password: "demo1234", username: "dave", displayName: "Dave", alias: "dave", gender: "FEMALE", interestedIn: ["MALE"], dob: "1997-04-04" },
+  { email: "mike@promeethub.dev", password: "demo1234", username: "mike", displayName: "Mike", alias: "mike", gender: "MALE", interestedIn: ["FEMALE"], dob: "1995-01-01" },
+  { email: "nina@promeethub.dev", password: "demo1234", username: "nina", displayName: "Nina", alias: "nina", gender: "FEMALE", interestedIn: ["MALE"], dob: "1996-02-02" },
+  { email: "alice@promeethub.dev", password: "demo1234", username: "alice", displayName: "Alice", alias: "alice", gender: "MALE", interestedIn: ["FEMALE"], dob: "1994-03-03" },
+  { email: "dave@promeethub.dev", password: "demo1234", username: "dave", displayName: "Dave", alias: "dave", gender: "FEMALE", interestedIn: ["MALE"], dob: "1997-04-04" },
 ] as const;
 
 async function ensureUser(u: (typeof USERS)[number]) {

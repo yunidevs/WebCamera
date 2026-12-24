@@ -19,7 +19,7 @@ const envSchema = z.object({
   LIVEKIT_API_SECRET: z.string().default('secret'),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
-  VAPID_SUBJECT: z.string().default('mailto:admin@vynk.app'),
+  VAPID_SUBJECT: z.string().default('mailto:admin@promeethub.app'),
   PAYMENTS_MODE: z.enum(['demo', 'mercadopago']).default('demo'),
   MERCADOPAGO_ACCESS_TOKEN: z.string().optional(),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),

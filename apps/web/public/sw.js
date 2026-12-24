@@ -1,11 +1,11 @@
-/* VYNK service worker.
+/* ProMeetHub service worker.
  * - Caches immutable build assets and avatar presets (never API data, auth,
  *   sessions or user content).
  * - Navigations are network-first with an offline fallback page.
  * - Call push notifications are delivered by this worker. */
 const VERSION = "v3";
-const STATIC_CACHE = `vynk-static-${VERSION}`;
-const PAGES_CACHE = `vynk-pages-${VERSION}`;
+const STATIC_CACHE = `promeethub-static-${VERSION}`;
+const PAGES_CACHE = `promeethub-pages-${VERSION}`;
 
 const PRECACHE = [
   "/offline.html",
@@ -65,11 +65,11 @@ self.addEventListener("push", (event) => {
     });
     if (pageIsVisible) return;
 
-    await self.registration.showNotification(payload.callerName || "VYNK", {
+    await self.registration.showNotification(payload.callerName || "ProMeetHub", {
       body: "Te están llamando",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: `vynk-call-${payload.sessionId}`,
+      tag: `promeethub-call-${payload.sessionId}`,
       renotify: false,
       requireInteraction: true,
       data: { sessionId: payload.sessionId, url: `/social/call/${payload.sessionId}` },

@@ -1,5 +1,5 @@
 import { prisma } from '../../infrastructure/prisma.js';
-import type { TransactionType } from '@vynk/types';
+import type { TransactionType } from '@promeethub/types';
 import { HttpError } from '../../middleware/error.js';
 
 export function completeBillableMinutes(elapsedSeconds: number) {

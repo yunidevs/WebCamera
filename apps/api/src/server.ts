@@ -124,7 +124,7 @@ void sweepInactiveGroupRooms().catch((error: unknown) => {
 
 const port = env.PORT ?? env.API_PORT;
 server.listen(port, () => {
-  console.log(`[vynk-api] listening on http://localhost:${port}`);
+  console.log(`[promeethub-api] listening on http://localhost:${port}`);
 });
 
 process.on('SIGTERM', async () => {

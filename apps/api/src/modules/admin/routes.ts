@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
-import { commissionSchema, moderationActionSchema, paginationSchema } from '@vynk/validation';
+import { commissionSchema, moderationActionSchema, paginationSchema } from '@promeethub/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { z } from 'zod';
 import { HttpError } from '../../middleware/error.js';

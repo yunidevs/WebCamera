@@ -1,5 +1,5 @@
 {
-  "name": "@vynk/worker",
+  "name": "@promeethub/worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.2.0",
-    "@vynk/shared": "workspace:*",
-    "@vynk/types": "workspace:*",
+    "@promeethub/shared": "workspace:*",
+    "@promeethub/types": "workspace:*",
     "dotenv": "^16.4.5",
     "ioredis": "^5.4.1"
   },

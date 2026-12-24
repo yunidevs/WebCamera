@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
-  transpilePackages: ["@vynk/shared", "@vynk/types", "@vynk/validation"],
+  transpilePackages: ["@promeethub/shared", "@promeethub/types", "@promeethub/validation"],
   poweredByHeader: false,
   compress: true,
   experimental: {

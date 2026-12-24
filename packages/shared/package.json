@@ -1,5 +1,5 @@
 {
-  "name": "@vynk/shared",
+  "name": "@promeethub/shared",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "test": "echo 'no tests'"
   },
   "dependencies": {
-    "@vynk/types": "workspace:*"
+    "@promeethub/types": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

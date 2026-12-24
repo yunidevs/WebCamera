@@ -1,6 +1,6 @@
 import { chromium } from '@playwright/test';
 const WEB='http://localhost:3100', API='http://localhost:4000/api/v1';
-const OUT='C:/Users/Yunier/AppData/Local/Temp/vynk-perf';
+const OUT='C:/Users/Yunier/AppData/Local/Temp/promeethub-perf';
 import fs from 'node:fs'; fs.mkdirSync(OUT,{recursive:true});
 const browser = await chromium.launch();
 const PROFILES=[
@@ -18,7 +18,7 @@ for(const p of PROFILES){
   await c.send('Network.enable');
   if(p.down>0) await c.send('Network.emulateNetworkConditions',{offline:false,latency:p.latency,downloadThroughput:p.down,uploadThroughput:p.up});
   await page.goto(WEB,{waitUntil:'domcontentloaded'});
-  await page.evaluate(async(API)=>{await fetch(`${API}/auth/login`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'mike@vynk.dev',password:'demo1234'})});},API);
+  await page.evaluate(async(API)=>{await fetch(`${API}/auth/login`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'mike@promeethub.dev',password:'demo1234'})});},API);
   const t0=Date.now();
   await page.goto(`${WEB}/social`,{waitUntil:'domcontentloaded'});
   await page.waitForSelector('.grid-cols-2',{timeout:120000}).catch(()=>{});

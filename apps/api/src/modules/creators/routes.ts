@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { creatorProfileSchema, paginationSchema } from '@vynk/validation';
+import { creatorProfileSchema, paginationSchema } from '@promeethub/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
 import type { Prisma } from '@prisma/client';
-import { RATE_TIERS } from '@vynk/shared';
+import { RATE_TIERS } from '@promeethub/shared';
 import { HttpError } from '../../middleware/error.js';
 import { areBlocked } from '../blocks/routes.js';
 

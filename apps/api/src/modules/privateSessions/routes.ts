@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { sessionRequestSchema, paginationSchema } from '@vynk/validation';
+import { sessionRequestSchema, paginationSchema } from '@promeethub/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
-import { RATE_TIERS, SOCKET_EVENTS, DEFAULT_PLATFORM_COMMISSION_PERCENT } from '@vynk/shared';
+import { RATE_TIERS, SOCKET_EVENTS, DEFAULT_PLATFORM_COMMISSION_PERCENT } from '@promeethub/shared';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
 import { reserveCredits, releaseReservation, settleCharge, refund, chargeBillingInterval } from '../wallets/ledger.js';

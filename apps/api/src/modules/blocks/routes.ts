@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { blockSchema } from '@vynk/validation';
+import { blockSchema } from '@promeethub/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';

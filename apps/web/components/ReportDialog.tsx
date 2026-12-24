@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { useT, type TranslationKey } from "@/lib/i18n";
 import { Button, Field, Textarea } from "@/components/ui";
-import type { ReportCategory } from "@vynk/types";
+import type { ReportCategory } from "@promeethub/types";
 
 const CATEGORIES: { value: ReportCategory; key: TranslationKey }[] = [
   { value: "HARASSMENT", key: "report.harassment" },

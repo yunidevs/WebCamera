@@ -17,13 +17,13 @@ importers:
       '@prisma/client':
         specifier: ^6.2.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
-      '@vynk/shared':
+      '@promeethub/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@vynk/types':
+      '@promeethub/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@vynk/validation':
+      '@promeethub/validation':
         specifier: workspace:*
         version: link:../../packages/validation
       bcryptjs:
@@ -129,18 +129,18 @@ importers:
       '@hookform/resolvers':
         specifier: ^3.9.1
         version: 3.10.0(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.3.1))
+      '@promeethub/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@promeethub/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      '@promeethub/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       '@tanstack/react-query':
         specifier: ^5.62.0
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
-      '@vynk/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@vynk/types':
-        specifier: workspace:*
-        version: link:../../packages/types
-      '@vynk/validation':
-        specifier: workspace:*
-        version: link:../../packages/validation
       livekit-client:
         specifier: ^2.9.0
         version: 2.26.3(@types/dom-mediacapture-record@1.0.22)
@@ -199,10 +199,10 @@ importers:
       '@prisma/client':
         specifier: ^6.2.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
-      '@vynk/shared':
+      '@promeethub/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@vynk/types':
+      '@promeethub/types':
         specifier: workspace:*
         version: link:../../packages/types
       dotenv:
@@ -226,7 +226,7 @@ importers:
 
   packages/shared:
     dependencies:
-      '@vynk/types':
+      '@promeethub/types':
         specifier: workspace:*
         version: link:../types
     devDependencies:

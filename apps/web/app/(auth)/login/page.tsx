@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { loginSchema, type LoginInput } from "@vynk/validation";
+import { loginSchema, type LoginInput } from "@promeethub/validation";
 import { api } from "@/lib/api";
 import { useAuth, type AuthUser } from "@/stores/auth";
 import { useT } from "@/lib/i18n";

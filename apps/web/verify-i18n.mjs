@@ -21,7 +21,7 @@ const check = (name, cond, extra='') => { if (cond) { pass++; console.log(`  PAS
   check('landing switches to EN instantly', await page.locator('h2', { hasText: 'How it works' }).count() > 0);
   check('landing EN signin', await page.locator('text=Sign in').first().count() > 0);
   check('html lang en', await page.evaluate(() => document.documentElement.lang) === 'en');
-  check('localStorage saved', await page.evaluate(() => localStorage.getItem('vynk-locale')) === 'en');
+  check('localStorage saved', await page.evaluate(() => localStorage.getItem('promeethub-locale')) === 'en');
 
   // reload → persists
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -54,7 +54,7 @@ const check = (name, cond, extra='') => { if (cond) { pass++; console.log(`  PAS
   await page.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
   // login via API for speed (cookies land in context)
   await page.evaluate(async (API) => {
-    await fetch(`${API}/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'mike@vynk.dev', password: 'demo1234' }) });
+    await fetch(`${API}/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'mike@promeethub.dev', password: 'demo1234' }) });
   }, API);
   await page.goto(`${WEB}/settings`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('h1', { hasText: 'Ajustes' }, { timeout: 30000 });
@@ -124,7 +124,7 @@ const check = (name, cond, extra='') => { if (cond) { pass++; console.log(`  PAS
   await page.waitForTimeout(500);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   check('no horizontal overflow @320 EN', !overflow);
-  await page.screenshot({ path: 'C:/Users/Yunier/AppData/Local/Temp/vynk-i18n-landing-en-320.png' });
+  await page.screenshot({ path: 'C:/Users/Yunier/AppData/Local/Temp/promeethub-i18n-landing-en-320.png' });
   await ctx.close();
 }
 

@@ -73,7 +73,7 @@ async function tick() {
   }
 }
 
-console.log('[vynk-worker] started');
+console.log('[promeethub-worker] started');
 setInterval(() => {
   tick().catch((err) => console.error('[worker] tick failed:', err));
 }, TICK_MS);

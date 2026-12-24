@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { CREDIT_PACKAGES } from '@vynk/shared';
+import { CREDIT_PACKAGES } from '@promeethub/shared';
 
 const prisma = new PrismaClient();
 
@@ -15,7 +15,7 @@ async function main() {
   }
 
   // Admin user
-  const adminEmail = 'admin@vynk.dev';
+  const adminEmail = 'admin@promeethub.dev';
   const adminPass = await bcrypt.hash('admin1234', 12);
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
@@ -24,7 +24,7 @@ async function main() {
       passwordHash: adminPass,
       role: 'ADMIN',
       emailVerifiedAt: new Date(),
-      profile: { create: { username: 'admin', displayName: 'VYNK Admin' } },
+      profile: { create: { username: 'admin', displayName: 'ProMeetHub Admin' } },
       preferences: { create: {} },
       verification: { create: { status: 'VERIFIED', ageVerified: true, identityVerified: true, verifiedAt: new Date() } },
       wallet: { create: { balance: 0, pending: 0 } },
@@ -36,9 +36,9 @@ async function main() {
 
   // Demo users for testing social + private flows
   const demoUsers = [
-    { email: 'alice@vynk.dev', username: 'alice', name: 'Alice', role: 'USER' as const, verified: false },
-    { email: 'bob@vynk.dev', username: 'bob', name: 'Bob', role: 'USER' as const, verified: true },
-    { email: 'carol@vynk.dev', username: 'carol', name: 'Carol', role: 'CREATOR' as const, verified: true },
+    { email: 'alice@promeethub.dev', username: 'alice', name: 'Alice', role: 'USER' as const, verified: false },
+    { email: 'bob@promeethub.dev', username: 'bob', name: 'Bob', role: 'USER' as const, verified: true },
+    { email: 'carol@promeethub.dev', username: 'carol', name: 'Carol', role: 'CREATOR' as const, verified: true },
   ];
 
   for (const u of demoUsers) {

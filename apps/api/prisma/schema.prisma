@@ -1,4 +1,4 @@
-// VYNK data model — spec §10. UUID PKs, UTC timestamps, FKs, indexes.
+// ProMeetHub data model — spec §10. UUID PKs, UTC timestamps, FKs, indexes.
 // Money is stored as integer minor units (credits are whole units; USD in cents).
 
 generator client {

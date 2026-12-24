@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { reportSchema, paginationSchema } from '@vynk/validation';
+import { reportSchema, paginationSchema } from '@promeethub/validation';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';

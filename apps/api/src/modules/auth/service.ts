@@ -5,8 +5,8 @@ import { prisma } from '../../infrastructure/prisma.js';
 import { mailer } from '../../infrastructure/mailer.js';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
-import type { RegisterInput, OnboardingInput, MatchingPreferencesInput } from '@vynk/validation';
-import type { Role } from '@vynk/types';
+import type { RegisterInput, OnboardingInput, MatchingPreferencesInput } from '@promeethub/validation';
+import type { Role } from '@promeethub/types';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -54,8 +54,8 @@ export async function register(input: RegisterInput) {
   });
   await mailer.send({
     to: user.email,
-    subject: 'Verify your VYNK email',
-    text: `Welcome to VYNK. Verify your email: ${env.WEB_ORIGIN}/verify-email?token=${verifyToken}`,
+    subject: 'Verify your ProMeetHub email',
+    text: `Welcome to ProMeetHub. Verify your email: ${env.WEB_ORIGIN}/verify-email?token=${verifyToken}`,
   });
 
   return user;
@@ -307,7 +307,7 @@ export async function requestPasswordReset(email: string) {
   });
   await mailer.send({
     to: user.email,
-    subject: 'Reset your VYNK password',
+    subject: 'Reset your ProMeetHub password',
     text: `Reset your password: ${env.WEB_ORIGIN}/reset-password?token=${token}`,
   });
 }

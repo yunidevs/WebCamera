@@ -5,7 +5,7 @@ import { Bell, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
-const DISMISSED_KEY = "vynk-call-push-dismissed";
+const DISMISSED_KEY = "promeethub-call-push-dismissed";
 
 function decodeVapidKey(value: string): ArrayBuffer {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);

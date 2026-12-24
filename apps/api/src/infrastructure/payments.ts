@@ -1,5 +1,5 @@
-import type { CreditPackage } from '@vynk/types';
-import { CREDIT_PACKAGES } from '@vynk/shared';
+import type { CreditPackage } from '@promeethub/types';
+import { CREDIT_PACKAGES } from '@promeethub/shared';
 import { createHmac } from 'node:crypto';
 import { env } from '../config/env.js';
 
@@ -129,11 +129,11 @@ class MercadoPagoProvider implements PaymentProvider {
         external_reference: params.orderId,
         notification_url: webhookUrl(this.name),
         auto_return: 'approved',
-        statement_descriptor: 'VYNK',
+        statement_descriptor: 'ProMeetHub',
         items: [{
           id: params.packageId,
-          title: `${params.credits} monedas VYNK`,
-          description: 'Creditos virtuales para funcionalidades de VYNK',
+          title: `${params.credits} monedas ProMeetHub`,
+          description: 'Creditos virtuales para funcionalidades de ProMeetHub',
           quantity: 1,
           unit_price: amount,
           currency_id: env.MERCADOPAGO_CURRENCY,

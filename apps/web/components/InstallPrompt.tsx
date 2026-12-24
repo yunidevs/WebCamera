@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
 
-const DISMISS_KEY = "vynk-install-dismissed";
+const DISMISS_KEY = "promeethub-install-dismissed";
 const DISMISS_MS = 14 * 24 * 60 * 60 * 1000; // remind again after 2 weeks
 const CALL_ROUTES = ["/social/call", "/rooms/join"];
 const isRoomSession = (p: string) => /^\/rooms\/(?!join\/)[^/]+/.test(p);

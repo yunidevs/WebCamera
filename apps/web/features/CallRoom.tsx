@@ -239,7 +239,7 @@ export function CallRoom({
     const room = new Room(roomOptionsForNetMode(useNetStore.getState().mode));
     roomRef.current = room;
     if (process.env.NODE_ENV !== "production") {
-      (window as unknown as { __vynkRoom?: Room }).__vynkRoom = room;
+      (window as unknown as { __promeethubRoom?: Room }).__promeethubRoom = room;
     }
     // StrictMode dev double-mounts effects: ignore events from stale rooms
     const isActive = () => roomRef.current === room && !cancelled;

@@ -10,13 +10,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "VYNK — Private video conversations with real people",
+  title: "ProMeetHub — Private video conversations with real people",
   description:
-    "VYNK is a premium 1:1 video chat platform. Meet real people from around the world — private, instant and beautifully simple.",
-  applicationName: "VYNK",
+    "ProMeetHub is a premium 1:1 video chat platform. Meet real people from around the world — private, instant and beautifully simple.",
+  applicationName: "ProMeetHub",
   appleWebApp: {
     capable: true,
-    title: "VYNK",
+    title: "ProMeetHub",
     statusBarStyle: "black-translucent",
   },
   formatDetection: { telephone: false },

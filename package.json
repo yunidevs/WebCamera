@@ -1,5 +1,5 @@
 {
-  "name": "vynk",
+  "name": "promeethub",
   "version": "0.1.0",
   "private": true,
   "description": "ProMeetHub — live video conversations (Social + Private)",
@@ -9,20 +9,20 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
-    "dev:web": "pnpm --filter @vynk/web dev",
-    "dev:api": "pnpm --filter @vynk/api dev",
-    "dev:worker": "pnpm --filter @vynk/worker dev",
+    "dev:web": "pnpm --filter @promeethub/web dev",
+    "dev:api": "pnpm --filter @promeethub/api dev",
+    "dev:worker": "pnpm --filter @promeethub/worker dev",
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm -r run lint",
     "test": "pnpm -r run test",
     "db:up": "docker compose up -d postgres redis livekit",
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter @vynk/api exec prisma migrate dev",
-    "db:deploy": "pnpm --filter @vynk/api exec prisma migrate deploy",
-    "db:seed": "pnpm --filter @vynk/api exec prisma db seed",
-    "db:generate": "pnpm --filter @vynk/api exec prisma generate",
-    "postinstall": "pnpm --filter @vynk/api run prisma:generate"
+    "db:migrate": "pnpm --filter @promeethub/api exec prisma migrate dev",
+    "db:deploy": "pnpm --filter @promeethub/api exec prisma migrate deploy",
+    "db:seed": "pnpm --filter @promeethub/api exec prisma db seed",
+    "db:generate": "pnpm --filter @promeethub/api exec prisma generate",
+    "postinstall": "pnpm --filter @promeethub/api run prisma:generate"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

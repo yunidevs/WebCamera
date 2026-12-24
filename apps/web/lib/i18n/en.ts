@@ -318,7 +318,7 @@ export const en: Record<TranslationKey, string> = {
   "push.failed": "Notifications couldn't be enabled. Please try again.",
 
   // ---- install / PWA ----
-  "install.title": "Install VYNK",
+  "install.title": "Install ProMeetHub",
   "install.desc": "Add the app to your home screen for faster access.",
   "install.action": "Install",
   "install.iosDesc": "Open the Share menu and choose “Add to Home Screen”.",

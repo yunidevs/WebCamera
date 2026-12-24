@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema, matchingPreferencesSchema } from '@vynk/validation';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, googleAuthSchema, onboardingSchema, matchingPreferencesSchema } from '@promeethub/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { authLimiter } from '../../middleware/rateLimit.js';
 import {

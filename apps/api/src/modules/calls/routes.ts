@@ -6,7 +6,7 @@ import { prisma } from '../../infrastructure/prisma.js';
 import { createLiveKitToken, deleteRoom } from '../../infrastructure/livekit.js';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/error.js';
-import { SOCKET_EVENTS } from '@vynk/shared';
+import { SOCKET_EVENTS } from '@promeethub/shared';
 import { getIo } from '../../infrastructure/socket.js';
 import { areBlocked } from '../blocks/routes.js';
 import { strictLimiter } from '../../middleware/rateLimit.js';
@@ -149,7 +149,7 @@ callsRouter.post('/direct', requireAuth, strictLimiter, async (req: Request, res
       : avatarUrl ?? null;
     void sendIncomingCallPush(userId, {
       sessionId: session.id,
-      callerName: caller?.profile?.displayName ?? caller?.profile?.username ?? 'VYNK',
+      callerName: caller?.profile?.displayName ?? caller?.profile?.username ?? 'ProMeetHub',
       callerAvatarUrl: absoluteAvatarUrl,
     }).catch((error: unknown) => console.error('[calls] push dispatch failed:', error));
   }

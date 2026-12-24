@@ -15,7 +15,7 @@ async function googleMockLogin(context: import("@playwright/test").BrowserContex
 test.describe("ProMeetHub auth", () => {
   test.beforeEach(async ({ context }) => {
     await context.addInitScript(() => {
-      localStorage.setItem("vynk-locale", "en");
+      localStorage.setItem("promeethub-locale", "en");
     });
   });
 
@@ -76,9 +76,9 @@ test.describe("ProMeetHub auth", () => {
   });
 
   test("existing onboarded user does not see onboarding again", async ({ context, page }) => {
-    // mike@vynk.dev completed onboarding in calls.spec global-setup
+    // mike@promeethub.dev completed onboarding in calls.spec global-setup
     const res = await context.request.post(`${API}/api/v1/auth/login`, {
-      data: { email: "mike@vynk.dev", password: "demo1234" },
+      data: { email: "mike@promeethub.dev", password: "demo1234" },
     });
     expect(res.ok()).toBeTruthy();
     await page.goto("/social");
@@ -88,13 +88,13 @@ test.describe("ProMeetHub auth", () => {
 
   test("email session survives a browser context restart and logout revokes it", async ({ browser, context }) => {
     const login = await context.request.post(`${API}/api/v1/auth/login`, {
-      data: { email: "mike@vynk.dev", password: "demo1234" },
+      data: { email: "mike@promeethub.dev", password: "demo1234" },
     });
     expect(login.ok()).toBeTruthy();
 
     const savedState = await context.storageState();
-    const accessCookie = savedState.cookies.find((cookie) => cookie.name === "vynk_at");
-    const refreshCookie = savedState.cookies.find((cookie) => cookie.name === "vynk_rt");
+    const accessCookie = savedState.cookies.find((cookie) => cookie.name === "promeethub_at");
+    const refreshCookie = savedState.cookies.find((cookie) => cookie.name === "promeethub_rt");
     expect(accessCookie).toBeTruthy();
     expect(refreshCookie).toBeTruthy();
     if (refreshCookie) {

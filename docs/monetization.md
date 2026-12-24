@@ -1,4 +1,4 @@
-# Monetizacion de VYNK
+# Monetización de ProMeetHub
 
 ## Estado implementado
 
