@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/ui";
 import { Nav } from "@/components/Nav";
@@ -10,7 +11,7 @@ import { api, ApiError } from "@/lib/api";
 import { setCallDirection, setCallPartner } from "@/lib/callPartner";
 import { useNetStore } from "@/lib/network";
 import { useT } from "@/lib/i18n";
-import { Search, Video, User as UserIcon, MapPin, SlidersHorizontal, X } from "lucide-react";
+import { Search, Video, MapPin, SlidersHorizontal, X } from "lucide-react";
 import { getSocket, SOCKET_EVENTS } from "@/lib/socket";
 
 interface DiscoveryProfile {
@@ -31,7 +32,7 @@ function PresenceDot({ online, inCall }: { online?: boolean; inCall?: boolean })
   const { t } = useT();
   if (inCall) {
     return (
-      <span className="flex items-center gap-1.5 rounded-full border border-primary-light/30 bg-bg/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-light backdrop-blur-sm">
+      <span className="flex items-center gap-1.5 rounded-full border border-primary-light/30 bg-bg/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-light">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-light" />
         {t("common.inCall")}
       </span>
@@ -39,10 +40,10 @@ function PresenceDot({ online, inCall }: { online?: boolean; inCall?: boolean })
   }
   return (
     <span
-      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] backdrop-blur-md ${
+      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${
         online
-          ? "border-online/25 bg-bg/80 text-online"
-          : "border-white/10 bg-black/45 text-white/55"
+          ? "border-online/25 bg-bg/85 text-online"
+          : "border-white/10 bg-black/55 text-white/55"
       }`}
     >
       <span
@@ -56,25 +57,30 @@ function PresenceDot({ online, inCall }: { online?: boolean; inCall?: boolean })
 }
 
 function DiscoveryCard({ p, onCall }: { p: DiscoveryProfile; onCall: (p: DiscoveryProfile) => void }) {
-  const router = useRouter();
   const { t } = useT();
   const [calling, setCalling] = useState(false);
 
   return (
     <article className="group relative aspect-[3/4] overflow-hidden rounded-[var(--radius-card)] bg-surface ring-1 ring-border transition-all duration-300 ease-out hover:ring-primary-light/40 hover:shadow-[var(--shadow-lift)]">
-      <Avatar
-        src={p.avatarUrl}
-        name={p.displayName}
-        className="photo-grade absolute inset-0 h-full w-full transition-transform duration-[700ms] ease-out group-hover:scale-[1.05]"
-      />
+      <Link
+        href={`/social/user/${p.userId}`}
+        aria-label={`${t("social.viewProfile")}: ${p.displayName}`}
+        className="absolute inset-0 z-[1]"
+      >
+        <Avatar
+          src={p.avatarUrl}
+          name={p.displayName}
+          className="photo-grade absolute inset-0 h-full w-full transition-transform duration-[700ms] ease-out group-hover:scale-[1.05]"
+        />
+      </Link>
       {/* legibility scrim — strongest at the bottom, never over the face */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-[62%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
-      {/* top row: presence + country */}
-      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4">
+      {/* top row: presence + country (non-interactive — taps fall through to profile link) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[2] flex items-start justify-between p-4">
         <PresenceDot online={p.online} inCall={p.inCall} />
         {p.country && (
-          <span className="flex items-center gap-1 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/70 backdrop-blur-md">
+          <span className="flex items-center gap-1 rounded-full border border-white/10 bg-black/55 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/70">
             <MapPin size={10} />
             {p.country}
           </span>
@@ -82,7 +88,7 @@ function DiscoveryCard({ p, onCall }: { p: DiscoveryProfile; onCall: (p: Discove
       </div>
 
       {/* identity + actions */}
-      <div className="absolute inset-x-0 bottom-0 p-4">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] p-4">
         <h3 className="font-display truncate text-xl font-medium leading-tight text-white sm:text-2xl">
           {p.displayName}
           {p.age ? (
@@ -92,24 +98,19 @@ function DiscoveryCard({ p, onCall }: { p: DiscoveryProfile; onCall: (p: Discove
         {p.bio && (
           <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-white/60">{p.bio}</p>
         )}
-        <div className="mt-3 flex items-center gap-2">
+        <div className="pointer-events-auto mt-3 flex items-center gap-2">
           <button
-            onClick={() => {
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
               setCalling(true);
               onCall(p);
             }}
             disabled={calling || p.inCall}
-            className="focus-ring flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-white backdrop-blur-md ring-1 ring-white/20 transition-all duration-200 hover:bg-primary-strong hover:ring-primary-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+            className="focus-ring flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full bg-primary-strong/90 px-3 text-xs font-semibold text-white ring-1 ring-white/20 transition-all duration-200 hover:bg-primary-strong active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 sm:text-[13px]"
           >
-            <Video size={15} />
+            <Video size={14} />
             {p.inCall ? t("common.inCall") : calling ? t("social.calling") : t("social.call")}
-          </button>
-          <button
-            onClick={() => router.push(`/social/user/${p.userId}`)}
-            aria-label={t("social.viewProfile")}
-            className="focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/12 text-white ring-1 ring-white/20 backdrop-blur-md transition-all duration-200 hover:bg-white/25 active:scale-95"
-          >
-            <UserIcon size={16} />
           </button>
         </div>
       </div>
@@ -270,13 +271,9 @@ export default function SocialHome() {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [netMode, refreshProfiles]);
 
-  const filtered = query.trim()
-    ? profiles.filter(
-        (p) =>
-          p.displayName.toLowerCase().includes(query.toLowerCase()) ||
-          p.username.toLowerCase().includes(query.toLowerCase()),
-      )
-    : profiles;
+  // The server already applies `q` (name, username and bio) — no client re-filter,
+  // otherwise bio matches would be wrongly dropped.
+  const filtered = profiles;
 
   const onlineCount = profiles.filter((p) => p.online).length;
   const activeFilterCount = Number(gender !== "ALL") + Number(onlineOnly) +

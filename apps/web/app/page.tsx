@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useT, type TranslationKey } from "@/lib/i18n";
 import { LocaleSelect } from "@/components/Nav";
 import { Logo as Brand } from "@/components/ui";
+import { User } from "lucide-react";
 
 const U = (id: string, w = 900) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`;
@@ -50,9 +51,11 @@ function Header() {
           <LocaleSelect />
           <Link
             href="/login"
-            className="focus-ring inline-flex min-h-10 items-center rounded-full border border-border-strong px-5 py-2 text-sm font-medium text-text transition hover:border-primary-light/50"
+            aria-label={t("landing.signin")}
+            title={t("landing.signin")}
+            className="focus-ring flex h-10 w-10 items-center justify-center rounded-full border border-border-strong text-text transition hover:border-primary-light/50"
           >
-            {t("landing.signin")}
+            <User size={17} strokeWidth={1.8} />
           </Link>
         </div>
       </div>
@@ -78,7 +81,7 @@ function Hero() {
           <p className="mt-5 max-w-md text-base leading-relaxed text-text-dim sm:text-lg">
             {t("landing.heroSub")}
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
             <Link
               href="/register"
               className="focus-ring rounded-xl bg-primary-strong px-6 py-3.5 text-sm font-semibold text-white shadow-[var(--shadow-glow-primary)] transition-all duration-200 hover:bg-primary-strong active:scale-[0.98] sm:px-8 sm:text-base"

@@ -191,6 +191,25 @@ h1, h2, h3 {
   .presence-dot { animation: none; }
 }
 
+/* Match radar — portraits orbit the sweep; counter-rotation keeps them upright */
+@keyframes radar-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes radar-counter {
+  to { transform: rotate(-360deg); }
+}
+@keyframes radar-fade {
+  0%, 100% { opacity: 0.15; transform: scale(0.82); }
+  50% { opacity: 1; transform: scale(1); }
+}
+.radar-orbit { animation: radar-spin var(--orbit-d, 14s) linear infinite; }
+.radar-counter { animation: radar-counter var(--orbit-d, 14s) linear infinite; }
+.radar-sweep { animation: radar-spin 4.5s linear infinite; }
+.radar-fade { animation: radar-fade var(--fade-d, 4.5s) ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .radar-orbit, .radar-counter, .radar-sweep, .radar-fade { animation: none !important; }
+}
+
 /* Low-bandwidth mode: shed non-essential animation work.
  * html[data-netmode] is set by Providers from lib/network detection. */
 html[data-netmode="extreme"] *,

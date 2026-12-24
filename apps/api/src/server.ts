@@ -22,7 +22,7 @@ import { reportsRouter } from './modules/reports/routes.js';
 import { callsRouter, sweepExpiredDirectCalls } from './modules/calls/routes.js';
 import { roomsRouter, sweepInactiveGroupRooms } from './modules/rooms/routes.js';
 import { walletRouter } from './modules/wallets/routes.js';
-import { paymentsRouter } from './modules/payments/routes.js';
+import { paymentsRouter, sweepExpiredPaymentOrders } from './modules/payments/routes.js';
 import { verificationRouter } from './modules/verification/routes.js';
 import { creatorsRouter } from './modules/creators/routes.js';
 import { privateSessionsRouter } from './modules/privateSessions/routes.js';
@@ -112,6 +112,12 @@ const callSweepTimer = setInterval(() => {
   });
 }, 5_000);
 callSweepTimer.unref();
+const paymentSweepTimer = setInterval(() => {
+  void sweepExpiredPaymentOrders().catch((error: unknown) => {
+    console.error('[payments] pending order sweep failed:', error);
+  });
+}, 60_000);
+paymentSweepTimer.unref();
 void sweepInactiveGroupRooms().catch((error: unknown) => {
   console.error('[rooms] initial presence sweep failed:', error);
 });
@@ -124,6 +130,7 @@ server.listen(port, () => {
 process.on('SIGTERM', async () => {
   clearInterval(roomSweepTimer);
   clearInterval(callSweepTimer);
+  clearInterval(paymentSweepTimer);
   await prisma.$disconnect();
   redis.disconnect();
   server.close(() => process.exit(0));

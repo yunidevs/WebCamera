@@ -24,6 +24,8 @@ const envSchema = z.object({
   MERCADOPAGO_ACCESS_TOKEN: z.string().optional(),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
   MERCADOPAGO_CURRENCY: z.enum(['UYU', 'USD']).default('UYU'),
+  // UYU charged per 1 USD of package price — keep in sync with MP account FX.
+  MERCADOPAGO_UYU_PER_USD: z.coerce.number().positive().default(42),
   PAYMENTS_SUCCESS_URL: z.string().url().optional(),
   PAYMENTS_FAILURE_URL: z.string().url().optional(),
   PAYMENTS_PENDING_URL: z.string().url().optional(),

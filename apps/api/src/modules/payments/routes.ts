@@ -5,7 +5,7 @@ import { purchaseSchema, creditPackageSchema } from '@vynk/validation';
 import { validateBody } from '../../middleware/validate.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../infrastructure/prisma.js';
-import { payments } from '../../infrastructure/payments.js';
+import { payments, providerChargeAmount } from '../../infrastructure/payments.js';
 import { postTransaction, getOrCreateWallet } from '../wallets/ledger.js';
 import { HttpError } from '../../middleware/error.js';
 import { env } from '../../config/env.js';
@@ -89,6 +89,15 @@ paymentsRouter.get('/orders', requireAuth, async (req: Request, res: Response) =
   res.json({ items: orders });
 });
 
+// Single order status — used by the checkout return page to confirm payment state.
+paymentsRouter.get('/orders/:id', requireAuth, async (req: Request, res: Response) => {
+  const order = await prisma.paymentOrder.findFirst({
+    where: { id: req.params.id, userId: req.userId },
+  });
+  if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Order not found');
+  res.json({ order });
+});
+
 // Admin: manage credit packages
 paymentsRouter.post('/admin/packages', requireAuth, requireRole('ADMIN'), validateBody(creditPackageSchema), async (req: Request, res: Response) => {
   const data = req.body as z.infer<typeof creditPackageSchema>;
@@ -114,20 +123,55 @@ paymentsRouter.get('/admin/packages', requireAuth, requireRole('ADMIN'), async (
   res.json({ packages });
 });
 
+// Admin: list payment orders (MP visibility + historical records)
+paymentsRouter.get('/admin/orders', requireAuth, requireRole('ADMIN'), async (req: Request, res: Response) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const provider = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+  const orders = await prisma.paymentOrder.findMany({
+    where: {
+      ...(status ? { status } : {}),
+      ...(provider ? { provider } : {}),
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  });
+  const users = await prisma.user.findMany({
+    where: { id: { in: [...new Set(orders.map((o) => o.userId))] } },
+    select: { id: true, email: true, profile: { select: { username: true, displayName: true } } },
+  });
+  const byId = new Map(users.map((u) => [u.id, u]));
+  res.json({
+    items: orders.map((o) => ({ ...o, user: byId.get(o.userId) ?? null })),
+  });
+});
+
 // Webhook stub — real providers must verify signatures before this is enabled
 paymentsRouter.post('/webhooks/:provider', async (req: Request, res: Response) => {
+  if (req.params.provider !== payments.name) {
+    return res.status(404).json({ code: 'PROVIDER_NOT_FOUND', message: 'Unknown provider' });
+  }
   if (!payments.verifyWebhook) {
     return res.status(501).json({ code: 'NOT_IMPLEMENTED', message: 'Webhook not supported by current provider' });
   }
+
+  // Mercado Pago also notifies merchant_order and other topics — only payment
+  // events carry a payment id we can verify. Ack and ignore the rest so MP
+  // does not retry them forever. Checked before signature verification: these
+  // events mutate nothing, and some MP topics are not signed.
+  const body = req.body as { type?: string; topic?: string; data?: { id?: string } };
+  const topic = body.type ?? body.topic ?? (req.query.type as string | undefined) ?? (req.query.topic as string | undefined);
+  if (topic && topic !== 'payment') {
+    return res.json({ ok: true, ignored: topic });
+  }
+
   const ok = await payments.verifyWebhook(
     req.body,
     req.headers['x-signature'] as string | undefined,
     req.headers['x-request-id'] as string | undefined,
   );
   if (!ok) return res.status(401).json({ code: 'INVALID_SIGNATURE', message: 'Invalid webhook signature' });
-  if (req.params.provider !== payments.name) return res.status(404).json({ code: 'PROVIDER_NOT_FOUND', message: 'Unknown provider' });
 
-  const eventId = (req.body as { data?: { id?: string } }).data?.id;
+  const eventId = body.data?.id;
   if (!eventId) return res.status(400).json({ code: 'INVALID_EVENT', message: 'Missing payment reference' });
 
   if (!env.MERCADOPAGO_ACCESS_TOKEN) {
@@ -166,9 +210,7 @@ paymentsRouter.post('/webhooks/:provider', async (req: Request, res: Response) =
     });
   });
 
-  const expectedAmount = env.MERCADOPAGO_CURRENCY === 'UYU'
-    ? order.amountUsdCents / 100
-    : order.amountUsdCents / 100;
+  const expectedAmount = providerChargeAmount(order.amountUsdCents);
   if (payment.currency_id !== env.MERCADOPAGO_CURRENCY
     || typeof payment.transaction_amount !== 'number'
     || Math.abs(payment.transaction_amount - expectedAmount) > 0.001) {
@@ -196,11 +238,50 @@ paymentsRouter.post('/webhooks/:provider', async (req: Request, res: Response) =
     emitWalletUpdate(order.userId, wallet.balance, wallet.pending);
   } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
     await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'FAILED' } });
-  } else if (payment.status === 'refunded') {
-    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'REFUNDED' } });
-  } else if (payment.status === 'charged_back') {
-    await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: 'CHARGEBACK' } });
+  } else if (payment.status === 'refunded' || payment.status === 'charged_back') {
+    const nextStatus = payment.status === 'refunded' ? 'REFUNDED' : 'CHARGEBACK';
+    // Reverse the credited coins exactly once, only if the order was completed.
+    const { count } = await prisma.paymentOrder.updateMany({
+      where: { id: order.id, status: 'COMPLETED' },
+      data: { status: nextStatus },
+    });
+    if (count > 0) {
+      try {
+        await postTransaction({
+          userId: order.userId,
+          type: 'REFUND',
+          amount: -order.credits,
+          idempotencyKey: `reversal:${order.id}`,
+          reference: order.id,
+          metadata: { reason: payment.status, paymentId: payment.id },
+        });
+      } catch (err) {
+        // User may have already spent the credits — flag for manual review instead of failing the webhook.
+        await prisma.auditLog.create({
+          data: {
+            actorId: null,
+            action: 'REFUND_REVERSAL_FAILED',
+            entityType: 'PaymentOrder',
+            entityId: order.id,
+            metadata: { error: err instanceof Error ? err.message : String(err), paymentId: payment.id },
+          },
+        });
+      }
+      const wallet = await getOrCreateWallet(order.userId);
+      const { emitWalletUpdate } = await import('../wallets/routes.js');
+      emitWalletUpdate(order.userId, wallet.balance, wallet.pending);
+    } else {
+      await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: nextStatus } });
+    }
   }
 
   res.json({ ok: true });
 });
+
+/** Expire provider orders whose checkout window elapsed. Cash orders have no expiresAt. */
+export async function sweepExpiredPaymentOrders(): Promise<void> {
+  await prisma.paymentOrder.updateMany({
+    where: { status: 'PENDING', expiresAt: { lt: new Date() } },
+    data: { status: 'EXPIRED' },
+  });
+}

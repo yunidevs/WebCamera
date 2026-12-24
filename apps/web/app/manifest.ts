@@ -2,16 +2,16 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "VYNK — Private video conversations",
-    short_name: "VYNK",
+    name: "ProMeetHub",
+    short_name: "ProMeetHub",
     description:
       "Private 1:1 video calls with real people from around the world. No feeds, no scripts — just you and someone new.",
     start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0c0a0f",
-    theme_color: "#0c0a0f",
+    background_color: "#111A33",
+    theme_color: "#111A33",
     lang: "en",
     categories: ["social", "entertainment"],
     icons: [

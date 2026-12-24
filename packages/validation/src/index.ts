@@ -125,6 +125,8 @@ export type SessionRequestInput = z.infer<typeof sessionRequestSchema>;
 // ---- Wallet / credits ----
 export const purchaseSchema = z.object({
   packageId: z.string().min(1).max(50),
+  // Only Mercado Pago is supported — anything else fails validation.
+  method: z.literal("MERCADOPAGO").optional(),
 });
 export type PurchaseInput = z.infer<typeof purchaseSchema>;
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AuthGuard } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import { useAuth } from "@/stores/auth";
@@ -20,17 +21,31 @@ interface Order {
   status: string;
   credits: number;
   amountUsdCents: number;
+  provider?: string;
   createdAt: string;
 }
 
-export default function CoinsPage() {
+const ORDER_STATUS_KEYS: Record<string, "coins.statusPending" | "coins.statusCompleted" | "coins.statusFailed" | "coins.statusRefunded" | "coins.statusChargeback" | "coins.statusExpired" | "coins.statusCancelled"> = {
+  PENDING: "coins.statusPending",
+  COMPLETED: "coins.statusCompleted",
+  FAILED: "coins.statusFailed",
+  REFUNDED: "coins.statusRefunded",
+  CHARGEBACK: "coins.statusChargeback",
+  EXPIRED: "coins.statusExpired",
+  CANCELLED: "coins.statusCancelled",
+};
+
+function CoinsInner() {
   const user = useAuth((s) => s.user);
   const { t, locale } = useT();
+  const params = useSearchParams();
   const [packages, setPackages] = useState<Package[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [mode, setMode] = useState("demo");
   const [buying, setBuying] = useState("");
   const [error, setError] = useState("");
+  const [returnNotice, setReturnNotice] = useState<"success" | "pending" | "failed" | null>(null);
+  const returnHandled = useRef(false);
 
   const refresh = () => {
     api.get<{ packages: Package[]; mode: string }>("/payments/packages")
@@ -42,6 +57,55 @@ export default function CoinsPage() {
   };
 
   useEffect(refresh, [t]);
+
+  // Checkout return: the provider redirects here with ?payment=success|failure|pending
+  // plus its own params — external_reference carries our order id, so we can poll
+  // the real order status until the webhook credits the coins.
+  useEffect(() => {
+    if (returnHandled.current) return;
+    const payment = params.get("payment");
+    if (!payment) return;
+    returnHandled.current = true;
+    const collectionStatus = params.get("collection_status") ?? params.get("status") ?? "";
+    const orderId = params.get("external_reference");
+
+    if (payment !== "success") {
+      setReturnNotice(payment === "pending" ? "pending" : "failed");
+      refresh();
+      return;
+    }
+
+    if (!orderId) {
+      setReturnNotice(collectionStatus === "approved" ? "success" : "pending");
+      void useAuth.getState().fetchMe();
+      refresh();
+      return;
+    }
+
+    // Poll the order until the webhook settles it (max ~30s)
+    setReturnNotice("pending");
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const { order } = await api.get<{ order: { status: string } }>(`/payments/orders/${orderId}`);
+        if (order.status === "COMPLETED") {
+          clearInterval(timer);
+          setReturnNotice("success");
+          await useAuth.getState().fetchMe();
+          refresh();
+        } else if (order.status !== "PENDING" || attempts >= 10) {
+          clearInterval(timer);
+          setReturnNotice(order.status === "PENDING" ? "pending" : "failed");
+          refresh();
+        }
+      } catch {
+        if (attempts >= 10) clearInterval(timer);
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   async function buy(packageId: string) {
     setBuying(packageId);
@@ -84,6 +148,21 @@ export default function CoinsPage() {
             </div>
           </div>
 
+          {returnNotice === "success" && (
+            <div className="mb-5 rounded-2xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-emerald-300">
+              {t("coins.returnSuccess")}
+            </div>
+          )}
+          {returnNotice === "pending" && (
+            <div className="mb-5 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+              {t("coins.returnPending")}
+            </div>
+          )}
+          {returnNotice === "failed" && (
+            <div className="mb-5 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-300">
+              {t("coins.returnFailed")}
+            </div>
+          )}
           {mode === "demo" && (
             <div className="mb-5 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
               {t("coins.demoNotice")}
@@ -137,14 +216,23 @@ export default function CoinsPage() {
                 orders.map((order) => (
                   <div key={order.id} className="flex items-center justify-between gap-4 border-b border-border px-5 py-4 last:border-0">
                     <div>
-                      <p className="text-sm font-semibold">{order.credits} monedas</p>
+                      <p className="text-sm font-semibold">
+                        {order.credits} {t("coins.amount")}
+                        {order.provider === "cash" && (
+                          <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-dim">
+                            {t("coins.methodCashShort")}
+                          </span>
+                        )}
+                      </p>
                       <p className="mt-1 text-xs text-text-dim">{new Date(order.createdAt).toLocaleString()}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-sm">
                         {new Intl.NumberFormat(locale === "es" ? "es-UY" : "en-US", { style: "currency", currency: "USD" }).format(order.amountUsdCents / 100)}
                       </p>
-                      <p className="mt-1 text-xs font-semibold text-primary-light" aria-label={t("coins.purchaseStatus")}>{order.status}</p>
+                      <p className="mt-1 text-xs font-semibold text-primary-light" aria-label={t("coins.purchaseStatus")}>
+                        {t(ORDER_STATUS_KEYS[order.status] ?? "coins.statusPending")}
+                      </p>
                     </div>
                   </div>
                 ))
@@ -154,5 +242,13 @@ export default function CoinsPage() {
         </main>
       </div>
     </AuthGuard>
+  );
+}
+
+export default function CoinsPage() {
+  return (
+    <Suspense>
+      <CoinsInner />
+    </Suspense>
   );
 }

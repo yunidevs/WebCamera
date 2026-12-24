@@ -112,9 +112,8 @@ profilesRouter.get('/', requireAuth, validateQuery(discoveryFilterSchema), async
     where: { id: req.userId },
     select: { interestedIn: true, preferences: { select: { matchingCountries: true, matchingLanguages: true } } },
   });
-  const preferredGender = gender === 'ALL'
-    ? (me?.interestedIn?.length ? me.interestedIn : undefined)
-    : [gender];
+  // "ALL" must return every eligible profile; a specific gender filters strictly.
+  const preferredGender = gender === 'ALL' ? undefined : [gender];
   const ageFilter = {
     gte: ageMin ?? 18,
     ...(ageMax ? { lte: ageMax } : {}),

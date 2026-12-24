@@ -56,11 +56,12 @@ export default function AdminDashboard() {
               ))}
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {([
               [t("admin.cases"), "/admin/cases"],
               [t("admin.users"), "/admin/users"],
               [t("admin.creatorApprovals"), "/admin/creators"],
+              [t("admin.orders"), "/admin/orders"],
             ] as [string, string][]).map(([label, href]) => (
               <Link key={href} href={href}>
                 <Card className="transition hover:border-primary"><p className="font-semibold">{label}</p></Card>

@@ -193,27 +193,38 @@ function SettingsInner() {
               <Field label={t("settings.country")}><Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} /></Field>
               <Field label={t("settings.languages")}><Input value={languages} onChange={(e) => setLanguages(e.target.value)} /></Field>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t("settings.iAm")}>
                 <select value={gender} onChange={(e) => setGender(e.target.value)} className="focus-ring w-full rounded-2xl border border-border bg-surface-2 px-4 py-3 text-base transition-colors hover:border-border-strong focus:border-primary-light/70">
                   <option value="MALE">{t("onb.man")}</option>
                   <option value="FEMALE">{t("onb.woman")}</option>
                 </select>
               </Field>
-              <Field label={t("settings.wantToMeet")}>
-                <div className="flex gap-2">
-                  {(["MALE", "FEMALE"] as const).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => setInterestedIn((prev) => prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g])}
-                      className={`focus-ring flex-1 rounded-2xl border px-3 py-2.5 text-sm transition ${interestedIn.includes(g) ? "border-primary-light/60 bg-primary-soft text-text" : "border-border text-text-dim hover:border-border-strong hover:text-text"}`}
-                    >
-                      {g === "MALE" ? t("settings.men") : t("settings.women")}
-                    </button>
-                  ))}
-                </div>
-              </Field>
+              <div className="sm:col-span-2">
+                <Field label={t("settings.wantToMeet")}>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("settings.wantToMeet")}>
+                    {(["MALE", "FEMALE"] as const).map((g) => {
+                      const active = interestedIn.includes(g);
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setInterestedIn((prev) => prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g])}
+                          aria-pressed={active}
+                          className={`focus-ring flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition ${
+                            active
+                              ? "border-primary-light/60 bg-primary-soft text-text shadow-[var(--shadow-glow-primary)]"
+                              : "border-border text-text-dim hover:border-border-strong hover:text-text"
+                          }`}
+                        >
+                          {active && <Check size={15} className="text-primary-light" />}
+                          {g === "MALE" ? t("settings.men") : t("settings.women")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+              </div>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> {t("settings.publicProfile")}</label>
             <Button onClick={() => void saveProfile()}>{t("settings.saveChanges")}</Button>

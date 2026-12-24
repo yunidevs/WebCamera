@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/ui";
 import { Nav } from "@/components/Nav";
@@ -8,6 +8,68 @@ import { useSocket, SOCKET_EVENTS } from "@/lib/socket";
 import { setCallPartner } from "@/lib/callPartner";
 import { useAuth } from "@/stores/auth";
 import { useT } from "@/lib/i18n";
+import Image from "next/image";
+
+// Decorative portraits drifting around the radar — they visualize the search,
+// they are NOT presented as matched profiles.
+const RADAR_PHOTOS = [
+  { src: "photo-1494790108377-be9c29b29330", r: 92, d: 16, fd: 4.2, delay: 0 },
+  { src: "photo-1544005313-94ddf0286df2", r: 72, d: 12, fd: 5.1, delay: 0.6 },
+  { src: "photo-1438761681033-6461ffad8d80", r: 56, d: 19, fd: 3.8, delay: 1.1 },
+  { src: "photo-1524250502761-1ac6f2e30d43", r: 84, d: 14, fd: 4.6, delay: 0.3 },
+  { src: "photo-1487412720507-e7ab37603c6f", r: 62, d: 21, fd: 5.4, delay: 1.6 },
+  { src: "photo-1524504388940-b1c1722653e1", r: 48, d: 10, fd: 4.9, delay: 0.9 },
+].map((p) => ({
+  ...p,
+  url: `https://images.unsplash.com/${p.src}?auto=format&fit=crop&w=128&h=128&q=70`,
+}));
+
+function MatchRadar() {
+  return (
+    <div className="relative mb-8 h-56 w-56 sm:h-64 sm:w-64" aria-hidden>
+      {/* range rings */}
+      <div className="absolute inset-0 rounded-full border border-primary-light/15" />
+      <div className="absolute inset-7 rounded-full border border-primary-light/15" />
+      <div className="absolute inset-14 rounded-full border border-primary-light/20" />
+      {/* rotating sweep */}
+      <div
+        className="radar-sweep absolute inset-0 rounded-full"
+        style={{ background: "conic-gradient(from 0deg, rgba(83,109,255,0.4), rgba(83,109,255,0.08) 55deg, transparent 80deg)" }}
+      />
+      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_center,rgba(83,109,255,0.14),transparent_68%)]" />
+      {/* orbiting portraits */}
+      {RADAR_PHOTOS.map((p) => (
+        <div
+          key={p.src}
+          className="radar-orbit absolute inset-0"
+          style={{ "--orbit-d": `${p.d}s` } as CSSProperties}
+        >
+          <div
+            className="absolute left-1/2 top-1/2"
+            style={{ transform: `translate(-50%, -50%) translateY(-${p.r}px)` }}
+          >
+            <div
+              className="radar-counter relative h-11 w-11 overflow-hidden rounded-full ring-2 ring-primary-light/40"
+              style={{ "--orbit-d": `${p.d}s` } as CSSProperties}
+            >
+              <div
+                className="radar-fade h-full w-full"
+                style={{ "--fade-d": `${p.fd}s`, animationDelay: `${p.delay}s` } as CSSProperties}
+              >
+                <Image src={p.url} alt="" fill sizes="44px" className="object-cover" />
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+      {/* core */}
+      <div className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center">
+        <span className="absolute inset-0 animate-ping rounded-full bg-primary/25" />
+        <span className="relative h-8 w-8 rounded-full bg-primary-soft ring-1 ring-primary-light/50" />
+      </div>
+    </div>
+  );
+}
 
 interface MatchPayload {
   sessionId: string;
@@ -74,11 +136,7 @@ export default function MatchPage() {
           <Nav />
         </div>
         <main className="safe-y relative flex flex-1 flex-col items-center justify-center px-5 pb-28 pt-8">
-          <div className="relative mb-8 flex h-24 w-24 items-center justify-center">
-            <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
-            <span className="absolute inset-3 animate-pulse rounded-full border border-primary-light/40" />
-            <span className="relative h-10 w-10 rounded-full bg-primary-soft ring-1 ring-primary-light/40" />
-          </div>
+          <MatchRadar />
           <h1 className="font-display text-4xl font-medium md:text-5xl">
             {t("match.finding")}…
           </h1>

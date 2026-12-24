@@ -3,7 +3,7 @@
  *   sessions or user content).
  * - Navigations are network-first with an offline fallback page.
  * - Call push notifications are delivered by this worker. */
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `vynk-static-${VERSION}`;
 const PAGES_CACHE = `vynk-pages-${VERSION}`;
 
