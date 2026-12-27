@@ -153,6 +153,7 @@ export const en: Record<TranslationKey, string> = {
   "social.noOneYet": "No one here yet",
   "social.tryOtherName": "Try a different name.",
   "social.beFirst": "Be the first to join — share your profile so others can find you.",
+  "social.noOneOnline": "Nobody is online right now. Check back in a few minutes.",
   "social.couldNotCall": "Could not start the call",
 
   // ---- match ----
@@ -291,6 +292,10 @@ export const en: Record<TranslationKey, string> = {
   "chat.empty": "No messages yet.",
   "chat.messagePlaceholder": "Message…",
   "chat.send": "Send",
+  "chat.title": "Chat",
+  "chat.back": "Back to call",
+  "chat.sendImage": "Send image",
+  "chat.uploading": "Sending image…",
 
   // ---- report ----
   "report.harassment": "Harassment",

@@ -1,7 +1,7 @@
 import { request as pwRequest } from "@playwright/test";
 import { Redis } from "ioredis";
 
-const API = "http://localhost:4000";
+const API = "http://localhost:4200";
 const V1 = "/api/v1";
 
 // Test users: register if missing, then force-complete onboarding so the
@@ -47,7 +47,7 @@ export default async function globalSetup() {
   for (const u of USERS) await ensureUser(u);
 
   // Flush the social matching queue so leftover sessions can't steal matches
-  const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", {
+  const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:7379", {
     maxRetriesPerRequest: 2,
     lazyConnect: true,
   });

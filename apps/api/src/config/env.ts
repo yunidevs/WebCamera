@@ -3,10 +3,10 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_PORT: z.coerce.number().default(4000),
+  API_PORT: z.coerce.number().default(4200),
   PORT: z.coerce.number().optional(), // Render/PaaS inject this; takes precedence over API_PORT
-  WEB_ORIGIN: z.string().default('http://localhost:3000'),
-  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+  WEB_ORIGIN: z.string().default('http://localhost:3100'),
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4200'),
   EXTRA_ORIGINS: z.string().default(''), // comma-separated extra allowed origins
   DATABASE_URL: z.string(),
   REDIS_URL: z.string().default('redis://localhost:6379'),

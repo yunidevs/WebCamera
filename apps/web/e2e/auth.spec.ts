@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const API = "http://localhost:4000";
+const API = "http://localhost:4200";
 
 // Signs in through the dev-only Google mock (AUTH_DEV_MOCK_GOOGLE=true in
 // apps/api/.env — never enabled in production). Exercises the real

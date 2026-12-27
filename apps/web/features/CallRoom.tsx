@@ -581,7 +581,9 @@ export function CallRoom({
       {/* Hidden element that plays remote audio */}
       <audio ref={remoteAudioRef} autoPlay />
 
-      {/* Local video — PiP unless swapped to fullscreen (mirrored like WhatsApp) */}
+      {/* Local video — PiP unless swapped to fullscreen. Always mirrored: this is
+          the self-view only; the remote track is never transformed, so the other
+          participant always sees the true orientation. */}
       <div
         className={`${localCls} ${swapped ? "" : "cursor-grab active:cursor-grabbing"} ${!swapped && pipDragging ? "transition-none" : ""}`}
         {...(swapped ? {} : pipInteraction)}
@@ -594,7 +596,7 @@ export function CallRoom({
           autoPlay
           playsInline
           muted
-          className={`h-full w-full object-cover ${swapped ? "-scale-x-100" : ""}`}
+          className="h-full w-full -scale-x-100 object-cover"
         />
         {(!camOn || videoSuspended) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-2">

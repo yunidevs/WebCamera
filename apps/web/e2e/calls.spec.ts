@@ -1,6 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 
-const API = "http://localhost:4000";
+const API = "http://localhost:4200";
 
 // Log in via the API — the request context shares its cookie jar with the
 // browser context, so the session is authenticated for subsequent page loads.
@@ -65,7 +65,7 @@ test.describe("ProMeetHub calls", () => {
     await pageA.locator(`a[href*="/social/user/"]`).first().waitFor({ timeout: 10_000 }).catch(() => {});
     // Navigate directly: fetch dave id via API inside page context
     const daveId = await pageA.evaluate(async () => {
-      const r = await fetch("http://localhost:4000/api/v1/profiles?pageSize=50", { credentials: "include" });
+      const r = await fetch("http://localhost:4200/api/v1/profiles?pageSize=50", { credentials: "include" });
       const d = await r.json();
       const dave = d.items.find((p: { username: string }) => p.username === "dave");
       return dave?.userId;

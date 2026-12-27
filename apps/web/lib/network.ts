@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4200";
 const STORAGE_KEY = "promeethub-netmode";
 
 export type NetMode = "good" | "limited" | "extreme";

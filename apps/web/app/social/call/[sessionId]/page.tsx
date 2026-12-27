@@ -141,7 +141,7 @@ export default function CallPage({ params }: { params: Promise<{ sessionId: stri
         </CallRoom>
         {showChat && (
           <div className="safe-y absolute inset-0 z-30 bg-bg/95 backdrop-blur-sm sm:inset-y-0 sm:left-auto sm:right-0 sm:w-96 sm:max-w-full sm:border-l sm:border-border sm:bg-surface">
-            <ChatBox sessionId={sessionId} />
+            <ChatBox sessionId={sessionId} onClose={() => setShowChat(false)} />
           </div>
         )}
         <ReportDialog

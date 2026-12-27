@@ -1,5 +1,5 @@
 import { chromium } from '@playwright/test';
-const WEB = 'http://localhost:3000', API = 'http://localhost:4000/api/v1';
+const WEB = 'http://localhost:3100', API = 'http://localhost:4200/api/v1';
 const browser = await chromium.launch();
 let pass = 0, fail = 0;
 const check = (name, cond, extra='') => { if (cond) { pass++; console.log(`  PASS ${name}`); } else { fail++; console.log(`  FAIL ${name} ${extra}`); } };

@@ -151,6 +151,7 @@ export const es = {
   "social.noOneYet": "Aún no hay nadie",
   "social.tryOtherName": "Prueba con otro nombre.",
   "social.beFirst": "Sé el primero en unirte — comparte tu perfil para que otros te encuentren.",
+  "social.noOneOnline": "Nadie está conectado ahora mismo. Vuelve en unos minutos.",
   "social.couldNotCall": "No se pudo iniciar la llamada",
 
   // ---- match ----
@@ -289,6 +290,10 @@ export const es = {
   "chat.empty": "Aún no hay mensajes.",
   "chat.messagePlaceholder": "Mensaje…",
   "chat.send": "Enviar",
+  "chat.title": "Chat",
+  "chat.back": "Volver a la llamada",
+  "chat.sendImage": "Enviar imagen",
+  "chat.uploading": "Enviando imagen…",
 
   // ---- report ----
   "report.harassment": "Acoso",

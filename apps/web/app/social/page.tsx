@@ -141,7 +141,6 @@ export default function SocialHome() {
   const queryGenerationRef = useRef(0);
   const [query, setQuery] = useState("");
   const [gender, setGender] = useState<"ALL" | "FEMALE" | "MALE">("ALL");
-  const [onlineOnly, setOnlineOnly] = useState(false);
   const [country, setCountry] = useState("");
   const [ageMin, setAgeMin] = useState("");
   const [ageMax, setAgeMax] = useState("");
@@ -153,7 +152,10 @@ export default function SocialHome() {
   const filterDialogRef = useRef<HTMLElement | null>(null);
 
   const fetchPage = useCallback(async (p: number) => {
-    const params = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE), gender, online: onlineOnly ? "ONLINE" : "ALL" });
+    // Discovery is online-only: the server filters by live presence leases and
+    // PRESENCE_CHANGED socket events trigger refreshProfiles on every connect/
+    // disconnect, so the grid always mirrors real-time availability.
+    const params = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE), gender, online: "ONLINE" });
     if (country.trim()) params.set("country", country.trim().toUpperCase());
     if (ageMin) params.set("ageMin", ageMin);
     if (ageMax) params.set("ageMax", ageMax);
@@ -161,7 +163,7 @@ export default function SocialHome() {
     return api.get<{ items: DiscoveryProfile[]; total: number; page: number; pageSize: number }>(
       `/profiles?${params.toString()}`
     );
-  }, [ageMax, ageMin, country, gender, onlineOnly, query]);
+  }, [ageMax, ageMin, country, gender, query]);
 
   const refreshProfiles = useCallback(async () => {
     const generation = queryGenerationRef.current;
@@ -178,7 +180,7 @@ export default function SocialHome() {
 
     const fresh = [firstPage, ...remainingPages]
       .flatMap((page) => page.items)
-      .filter((profile) => profile.userId !== user?.id);
+      .filter((profile) => profile.userId !== user?.id && profile.online);
     setProfiles(fresh);
     pageRef.current = pageCount + 1;
     setHasMore(fresh.length < firstPage.total);
@@ -213,7 +215,7 @@ export default function SocialHome() {
     fetchPage(1)
       .then((d) => {
         if (!alive) return;
-        const items = d.items.filter((p) => p.userId !== user?.id);
+        const items = d.items.filter((p) => p.userId !== user?.id && p.online);
         setProfiles(items);
         pageRef.current = 2;
         setHasMore(d.total > PAGE_SIZE);
@@ -236,7 +238,7 @@ export default function SocialHome() {
       const p = pageRef.current;
       const d = await fetchPage(p);
       if (generation !== queryGenerationRef.current) return;
-      const fresh = d.items.filter((x) => x.userId !== user?.id);
+      const fresh = d.items.filter((x) => x.userId !== user?.id && x.online);
       setProfiles((prev) => {
         const seen = new Set(prev.map((x) => x.userId));
         return [...prev, ...fresh.filter((x) => !seen.has(x.userId))];
@@ -276,12 +278,11 @@ export default function SocialHome() {
   const filtered = profiles;
 
   const onlineCount = profiles.filter((p) => p.online).length;
-  const activeFilterCount = Number(gender !== "ALL") + Number(onlineOnly) +
+  const activeFilterCount = Number(gender !== "ALL") +
     Number(Boolean(country.trim())) + Number(Boolean(ageMin)) + Number(Boolean(ageMax)) +
     Number(Boolean(query.trim()));
   const clearFilters = () => {
     setGender("ALL");
-    setOnlineOnly(false);
     setCountry("");
     setAgeMin("");
     setAgeMax("");
@@ -395,25 +396,12 @@ export default function SocialHome() {
             </div>
             <button
               type="button"
-              onClick={() => setOnlineOnly((v) => !v)}
-              aria-pressed={onlineOnly}
-              className={`focus-ring mt-2 min-h-11 w-full rounded-full px-4 text-sm font-semibold transition sm:ml-auto sm:mt-0 sm:min-h-10 sm:w-auto ${
-                onlineOnly ? "border border-online/30 bg-online/10 text-online" : "border border-border text-text-dim"
-              }`}
-            >
-              <span className="flex items-center justify-center gap-2">
-                <span className={`h-2 w-2 rounded-full ${onlineOnly ? "bg-online" : "bg-white/35"}`} />
-                Conectados
-              </span>
-            </button>
-            <button
-              type="button"
               ref={filtersTriggerRef}
               onClick={() => setFiltersOpen(true)}
               aria-expanded={filtersOpen}
               aria-controls="discovery-extra-filters"
               className={`focus-ring mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition sm:hidden ${
-                activeFilterCount > Number(gender !== "ALL") + Number(onlineOnly)
+                activeFilterCount > Number(gender !== "ALL")
                   ? "border border-primary-light/35 bg-primary/10 text-primary-light"
                   : "border border-border text-text-dim"
               }`}
@@ -455,7 +443,6 @@ export default function SocialHome() {
               <div className="mt-3 flex w-full flex-wrap items-center gap-1.5 border-t border-border/70 pt-3" aria-live="polite">
                 <span className="mr-1 text-xs text-text-faint">Aplicados:</span>
                 {gender !== "ALL" && <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary-light">{gender === "MALE" ? "Hombres" : "Mujeres"}</span>}
-                {onlineOnly && <span className="rounded-full bg-online/10 px-2.5 py-1 text-xs text-online">Conectados</span>}
                 {country.trim() && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-text-dim">País: {country.toUpperCase()}</span>}
                 {ageMin && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-text-dim">Desde {ageMin}</span>}
                 {ageMax && <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-text-dim">Hasta {ageMax}</span>}
@@ -558,7 +545,7 @@ export default function SocialHome() {
             <div className="rounded-[var(--radius-card)] border border-border bg-surface px-6 py-20 text-center shadow-[var(--shadow-card)]">
               <p className="font-display text-2xl">{t("social.noOneYet")}</p>
               <p className="mt-2 text-sm text-text-dim">
-                {query ? t("social.tryOtherName") : t("social.beFirst")}
+                {query ? t("social.tryOtherName") : t("social.noOneOnline")}
               </p>
             </div>
           ) : (

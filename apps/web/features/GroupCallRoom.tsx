@@ -43,7 +43,7 @@ function Tile({ name, avatarUrl, isLocal, micOn = true, camOn = true, speaking, 
   return (
     <div className={`relative h-full w-full overflow-hidden rounded-2xl bg-surface ring-1 transition ${speaking ? "ring-2 ring-primary-light" : "ring-white/10"}`}>
       {camOn ? (
-        <video ref={videoRef} autoPlay playsInline muted={isLocal} className="h-full w-full object-cover" />
+        <video ref={videoRef} autoPlay playsInline muted={isLocal} className={`h-full w-full object-cover ${isLocal ? "-scale-x-100" : ""}`} />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-surface-2">
           <Avatar src={avatarUrl} name={name} className="h-16 w-16 rounded-full sm:h-20 sm:w-20" />

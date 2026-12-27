@@ -1,5 +1,5 @@
 import { chromium } from '@playwright/test';
-const WEB='http://localhost:3100', API='http://localhost:4000/api/v1';
+const WEB='http://localhost:3100', API='http://localhost:4200/api/v1';
 const OUT='C:/Users/Yunier/AppData/Local/Temp/promeethub-perf';
 import fs from 'node:fs'; fs.mkdirSync(OUT,{recursive:true});
 const browser = await chromium.launch();

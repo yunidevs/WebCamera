@@ -29,6 +29,7 @@ import { privateSessionsRouter } from './modules/privateSessions/routes.js';
 import { notificationsRouter } from './modules/notifications/routes.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { analyticsRouter } from './modules/analytics/routes.js';
+import { chatRouter } from './modules/chat/routes.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -92,6 +93,7 @@ v1.use('/private-sessions', privateSessionsRouter);
 v1.use('/notifications', notificationsRouter);
 v1.use('/admin', adminRouter);
 v1.use('/analytics', analyticsRouter);
+v1.use('/chat', chatRouter);
 app.use('/api/v1', v1);
 
 app.use(notFound);

@@ -408,21 +408,47 @@ function registerCallHandlers(server: SocketServer) {
 
 function registerChatHandlers(server: SocketServer) {
   server.on('connection', (socket) => {
-    socket.on(SOCKET_EVENTS.CHAT_MESSAGE, async (payload: { sessionId: string; text: string }) => {
-      const user = socket.data.user as { id: string; gender?: string | null; profile?: { displayName?: string; avatarUrl?: string | null } };
-      const participant = await prisma.sessionParticipant.findFirst({
-        where: { sessionId: payload.sessionId, userId: user.id },
-      });
-      if (!participant || !payload.text || payload.text.length > 1000) return;
-      server.to(`session:${payload.sessionId}`).emit(SOCKET_EVENTS.CHAT_MESSAGE, {
-        sessionId: payload.sessionId,
-        userId: user.id,
-        displayName: user.profile?.displayName,
-        avatarUrl: user.profile?.avatarUrl,
-        gender: user.gender,
-        text: payload.text,
-        at: new Date().toISOString(),
-      });
+    socket.on(SOCKET_EVENTS.CHAT_MESSAGE, async (payload: {
+      sessionId?: string;
+      privateSessionId?: string;
+      text?: string;
+      imageUrl?: string;
+    }) => {
+      try {
+        const user = socket.data.user as { id: string; gender?: string | null; profile?: { displayName?: string; avatarUrl?: string | null } };
+        const text = typeof payload?.text === 'string' ? payload.text.slice(0, 1000) : '';
+        // Only server-issued upload paths are allowed — never trust arbitrary URLs
+        const imageUrl = typeof payload?.imageUrl === 'string' && payload.imageUrl.startsWith('/uploads/chat/')
+          ? payload.imageUrl
+          : null;
+        if (!text && !imageUrl) return;
+
+        let room: string | null = null;
+        if (typeof payload?.sessionId === 'string' && payload.sessionId) {
+          const participant = await prisma.sessionParticipant.findFirst({
+            where: { sessionId: payload.sessionId, userId: user.id },
+          });
+          if (participant) room = `session:${payload.sessionId}`;
+        } else if (typeof payload?.privateSessionId === 'string' && payload.privateSessionId) {
+          const ps = await prisma.privateSession.findUnique({ where: { id: payload.privateSessionId } });
+          if (ps && (ps.requesterId === user.id || ps.creatorId === user.id)) room = `psession:${payload.privateSessionId}`;
+        }
+        if (!room) return;
+
+        server.to(room).emit(SOCKET_EVENTS.CHAT_MESSAGE, {
+          sessionId: payload.sessionId ?? null,
+          privateSessionId: payload.privateSessionId ?? null,
+          userId: user.id,
+          displayName: user.profile?.displayName,
+          avatarUrl: user.profile?.avatarUrl,
+          gender: user.gender,
+          text,
+          imageUrl,
+          at: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error('[chat] handler error:', err);
+      }
     });
   });
 }

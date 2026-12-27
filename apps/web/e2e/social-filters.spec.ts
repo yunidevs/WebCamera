@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-const API = "http://localhost:4000";
+const API = "http://localhost:4200";
 
 async function login(context: BrowserContext, page: Page, email: string) {
   const response = await context.request.post(`${API}/api/v1/auth/login`, {
